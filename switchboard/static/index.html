@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Switchboard</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo" aria-hidden="true"></span>
+      <h1>Switchboard</h1>
+    </div>
+    <p class="summary" id="summary">Loading sessions…</p>
+  </header>
+
+  <section class="controls" aria-label="Filters">
+    <input id="search" type="search" placeholder="Search project, title or message…" autocomplete="off">
+    <div class="segmented" role="group" aria-label="Tool">
+      <button data-tool="all" class="on">All</button>
+      <button data-tool="claude">Claude</button>
+      <button data-tool="codex">Codex</button>
+    </div>
+    <div class="segmented" role="group" aria-label="Status">
+      <button data-status="all" class="on">Any status</button>
+      <button data-status="open">Open</button>
+      <button data-status="closed">Closed</button>
+    </div>
+  </section>
+
+  <main id="projects" aria-live="polite"></main>
+  <p class="empty" id="empty" hidden>No sessions match.</p>
+
+  <template id="project-tpl">
+    <section class="project">
+      <button class="project-head" aria-expanded="true">
+        <span class="chevron" aria-hidden="true"></span>
+        <span class="project-name"></span>
+        <span class="project-path"></span>
+        <span class="project-meta"></span>
+      </button>
+      <ul class="sessions"></ul>
+    </section>
+  </template>
+
+  <template id="session-tpl">
+    <li class="session">
+      <div class="row1">
+        <span class="status"></span>
+        <span class="tool"></span>
+        <span class="title"></span>
+        <time class="when"></time>
+      </div>
+      <p class="message"><span class="who"></span><span class="text"></span></p>
+      <div class="row3">
+        <span class="branch"></span>
+        <code class="sid"></code>
+      </div>
+    </li>
+  </template>
+
+  <script src="app.js"></script>
+</body>
+</html>

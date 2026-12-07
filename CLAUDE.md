@@ -72,11 +72,23 @@ and the code is pulled onto Windows through GitHub.
   macOS, Windows, or both.
 
 ### Commands
-_Fill these in once the code exists._
-- Install: TBD
-- Run: TBD
-- Test: TBD
-- Lint/format: TBD
+Use the project venv: `.venv/bin/...` on macOS, `.venv\Scripts\...` on Windows.
+- Install: `python -m venv .venv` then `pip install -e ".[dev]"`
+- Run: `python -m switchboard` (port 8765, opens the browser). Add `--no-browser` and `--port N` as needed.
+  When testing, set `SWITCHBOARD_DATA_DIR` to a scratch folder so the real cache isn't touched.
+- Test: `pytest`
+- Lint/format: `ruff check . && ruff format --check .`
+
+### Code map
+- `switchboard/platform.py`: **all** OS-specific code (data folders, app-data folder, pid and process checks)
+- `switchboard/sources/claude.py`, `sources/codex.py`: read each tool's files and produce `models.Session` records.
+  The format notes are in each module's docstring.
+- `switchboard/cache.py`: SQLite cache of parsed transcripts, keyed by path, size, mtime and parser version.
+  **Bump `PARSER_KEY`** in a source module whenever its parser output changes.
+- `switchboard/store.py`: background refresh, triggered by file events and a 5-second poll. `version` goes up only on real changes.
+- `switchboard/watcher.py`: watchdog setup. `api.py`: FastAPI with `/api/sessions`, `/api/events` (SSE) and the static UI.
+- `switchboard/static/`: plain HTML, CSS and JS with no build step.
+- `tests/`: synthetic fixtures only (`conftest.py` builders). Never commit real transcripts.
 
 ## Other docs
 More structure docs (e.g. `ARCHITECTURE.md`) may be added later. List each one here
