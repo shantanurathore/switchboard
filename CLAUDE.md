@@ -5,7 +5,8 @@
 A local-only web dashboard that discovers every Claude Code and Codex session across all
 project folders (active, idle and closed), shows them grouped by project, and lets the user
 resume any session in an in-browser terminal. Later it will flag sessions that are waiting on the user.
-Full spec: `Inputs/initialidea.md` (local only, git-ignored, not in the public repo).
+Full spec: `Inputs/initialidea.md` (local only, git-ignored, not in the public repo, so it
+won't be present on a fresh clone). `Inputs/initialidea.rtf` is the original rich-text version.
 
 Build phases:
 1. Session discovery: a read-only dashboard built from the local session logs.
@@ -52,8 +53,23 @@ short plan and wait for approval before editing. Small, obvious fixes can go ahe
 - Cache: SQLite
 - Frontend: simple React or plain HTML (not decided yet)
 - Browser terminal: xterm.js
-- PTY: the spec says `pywinpty` (Windows), but development is on **macOS**. Use `ptyprocess`
-  or the standard-library `pty` module (not decided yet, see progress.md).
+- PTY: `pywinpty` on Windows and `ptyprocess` (or stdlib `pty`) on macOS, both behind one
+  small interface (see Cross-platform below). The final choice is tracked in progress.md.
+
+## Cross-platform (Windows + macOS): required
+The app must run on **both** a Windows laptop and a MacBook. Development happens on macOS,
+and the code is pulled onto Windows through GitHub.
+- Use `pathlib.Path` and `Path.home()` for every path. Never hard-code `/` or `\`, `~`, or user names.
+- Locate the Claude and Codex data folders per OS, and check them on both systems.
+- Keep OS-specific code (PTY spawning, shell choice such as `zsh`/`bash` vs PowerShell/`cmd`, and how the
+  `claude`/`codex` executables are found, e.g. `.cmd` shims on Windows) behind one module with a
+  shared interface. Don't scatter `sys.platform` checks around the code.
+- Platform-only dependencies use environment markers, e.g.
+  `pywinpty; sys_platform == "win32"` and `ptyprocess; sys_platform != "win32"`.
+- Any helper scripts have both a macOS/Linux version and a Windows version, or are written in Python (preferred).
+- Open text files with an explicit `encoding="utf-8"`. Line endings are normalized by `.gitattributes`.
+- When a feature has OS-specific behavior, note in progress.md whether it has been tested on
+  macOS, Windows, or both.
 
 ### Commands
 _Fill these in once the code exists._
