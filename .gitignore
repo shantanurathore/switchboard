@@ -1,0 +1,31 @@
+# Private inputs (spec contains personal/employer details)
+Inputs/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Node (if a React frontend is added)
+node_modules/
+dist/
+
+# Local data
+*.sqlite
+*.sqlite3
+*.db
+.env
+.env.*
+
+# Claude Code local settings
+.claude/settings.local.json
+
+# OS / editors
+.DS_Store
+.vscode/
+.idea/
