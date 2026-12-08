@@ -29,7 +29,7 @@ Entry format:
   - Program detection handles both `\` and `/` in paths (Windows npm `node codex.js`), and wrapper/child duplicates are dropped.
 - **Why:** the old folder-wide rule marked every Codex session in a folder as idle as soon as any Codex ran there, which blocked Resume on all of them.
   The ChatGPT app's `exec-server` process would also have marked its folder idle.
-- **Commit:** uncommitted
+- **Commit:** 063e1b7
 
 ### 2026-12-07: Security doc, overview doc, anti-clickjacking headers
 - **Files:** new `SECURITY.md`, `docs/OVERVIEW.md`; `switchboard/api.py` (`SecurityHeadersMiddleware`), `tests/test_core.py`, `README.md`, `CLAUDE.md`.
