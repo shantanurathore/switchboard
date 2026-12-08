@@ -13,7 +13,8 @@ the **discoveries**, and the **next steps**.
 - [ ] Add screenshots to the README. (License done: MIT, chosen by the user on 2026-12-06.)
 - [x] Phase 2 step 1: PTY layer, manager, secure WebSocket, resume/fork/new, and a basic dock (see Session 3). Committed 2694852.
 - [ ] **User check of step 1 in a real browser:** resume a closed session, start a new one, switch tabs, minimize, reload the page (should reattach).
-- [ ] Phase 2 step 2: Codex. Resume and fork with the bundled ChatGPT.app binary, and find out whether two clients can attach to one daemon thread.
+- [x] Phase 2 step 2 / Layer 1A: Codex terminals, per-session Codex status, fork labels (Session 5).
+- [ ] Layer 1B time shortcuts → 1C keyboard → 1D project context panel → 1E git/token info (plan in Session 4 reply; approved).
 - [ ] Phase 2 step 3: dock polish (resizable height, close confirmation built into the page instead of `confirm()`, keyboard shortcuts, tab labels for new sessions).
 - [ ] Find out which values Claude's `sessions/<pid>.json` `status` field takes besides `busy`. The code currently treats anything else as idle;
       a "waiting for approval" value would be useful for Phase 3.
@@ -23,6 +24,40 @@ the **discoveries**, and the **next steps**.
 - [x] Frontend decided: plain HTML + JS.
 - [x] Push the scaffolding commits to GitHub: pushed over SSH (`03e7628..56aef85`), and `main` tracks `origin/main`.
 - [x] Phase 1: session log paths and formats on macOS (see Session 2). Real Codex session inspected.
+
+---
+
+## Session 5 (2026-12-07): Layer 1A, Codex terminals
+**Done:** Codex resume, fork and new all work with the bundled ChatGPT.app binary. Idle detection is now per session, and forks are labelled.
+58 tests pass and ruff is clean. **Real end-to-end** through the server: resuming the user's Codex session rendered its history, the card went
+idle and was linked to the terminal pid, Resume again reused the terminal, and after Close the card went back to closed.
+
+**Discoveries (Codex 0.174)**
+- On startup the TUI asks the terminal questions (`ESC[6n` cursor, `ESC[c` device attributes, `ESC[?u` kitty keyboard, OSC 10/11 colours) and waits
+  for the answers. xterm.js answers them; a bare test PTY must answer them by hand or it hangs at "loading". Use `pyte` (installed only in the scratch
+  folder, not a project dependency) to render screens in probes.
+- **The TUI is a client of the app-server daemon** (`thread/resume` over a unix socket). It never holds the rollout open, so there's no file-based link
+  from a process to its thread; the command line and start time are what's available.
+- **Two clients can attach to one thread at once**, and both render correctly. The daemon is the only writer, so this is safe for Codex (unlike Claude).
+  The block-and-Fork rule is kept for both tools anyway, for consistency (user decision from Session 3). Could be relaxed for Codex later.
+- **`codex fork <id>` writes the new thread immediately, before any prompt** (Claude forks only on the first message). Its rollout has `forked_from_id` in
+  `session_meta` and no messages. `threads` has no fork column. Testing left one empty fork, `01a253b9…`, in the user's Codex data; it's now hidden by
+  the empty-fork rule (Switchboard never deletes the tools' data).
+- Resume with nothing typed writes nothing (no new threads, rollouts unchanged). New with nothing typed creates no thread.
+- The ChatGPT desktop app runs `codex … exec-server --remote …` permanently; it must never count as a client.
+- On Windows, `node codex.js` wraps a `codex.exe` child; macOS `Path` doesn't split `\`, which the test caught.
+
+**Decisions**
+- Map processes to sessions by command line + start time, newest process first. *Why:* it's the only signal; it handles several new sessions in one folder.
+- `resume --last` / picker: guess the most recently updated thread in that folder. *Why:* better than marking the whole folder.
+- Hide closed forks that have no messages of their own. *Why:* matches hiding empty Claude sessions; Codex creates them eagerly.
+
+**User test (real use):** the user started Codex in their own terminal (typed `CODEX`, so argv[0] is uppercase; still detected), and the card
+correctly offered Fork. Fork worked, but it **exposed a bug**: the fork terminal was linked to the original session's card. Fixed (see changes.md).
+Also seen: Codex is now installed at `~/.local/bin/codex` (on PATH), so Switchboard uses that instead of the ChatGPT.app copy.
+A process started as `codex resume <id>` in the user's own shell keeps its args visible to psutil, so the mapping works for outside terminals too.
+
+**Next:** 1B time shortcuts. Windows: re-check Codex process detection on the work laptop.
 
 ---
 
@@ -36,6 +71,18 @@ the **discoveries**, and the **next steps**.
 - **Known limits recorded in SECURITY.md:** the read-only GET endpoints have no token (protected by the Host check and no CORS),
   other local users on a shared machine could read the session list, and the token appears in the WS URL in the local console log.
 - Docs added: `SECURITY.md` (root, so GitHub's Security tab shows it), `docs/OVERVIEW.md`. Both listed in CLAUDE.md.
+- **Ideas the user picked (2026-12-07), being discussed:**
+  - Waiting-on-me alerts (Phase 3).
+  - Codex terminals.
+  - Keyboard switching.
+  - A **project context panel** that shows the project's `progress.md` (and similar files) instead of the chat history.
+  - Per-project info: git status, tokens and cost.
+- **User's own ideas:**
+  - **Time-lens buttons:** yesterday's sessions, most recent, oldest.
+  - **Obsidian vault tracker:** a folder per project for the main idea, key developments and deliverables, plus a daily log of
+    what was worked on. Sessions update it, and the project's main file is updated when big decisions are made.
+  - **Long term, an AI-assisted project manager:** spot promising unfinished projects and offer to resume them.
+  - Open questions are in the chat reply: open vs. filter; who writes the vault; the note format; and opting into writes and `claude -p`.
 - **To do (user):** enable *Private vulnerability reporting* in the GitHub repo settings (Settings → Security) so the
   "Report a vulnerability" button that SECURITY.md mentions exists.
 

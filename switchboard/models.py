@@ -31,6 +31,7 @@ class Session:
     git_branch: str | None = None
     transcript_path: str | None = None
     pid: int | None = None
+    forked_from: str | None = None  # session id this one was forked from
 
     @property
     def project_name(self) -> str:

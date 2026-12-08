@@ -53,7 +53,7 @@ def _store(tmp_path):
         home / "projects" / "-p" / "s1.jsonl",
         [claude_msg("user", "hello", "2026-01-01T10:00:00Z", cwd="/p")],
     )
-    store = SessionStore(home, tmp_path / ".codex", ParseCache(), client_cwds=set)
+    store = SessionStore(home, tmp_path / ".codex", ParseCache(), codex_processes=list)
     store.refresh()
     return store
 
@@ -87,3 +87,28 @@ def test_every_response_forbids_framing(tmp_path):
         assert "frame-ancestors 'none'" in response.headers["content-security-policy"]
         assert response.headers["x-content-type-options"] == "nosniff"
         assert "access-control-allow-origin" not in response.headers
+
+
+class _FakeProc:
+    def __init__(self, pid, ppid, name, cmdline, cwd="/work/alpha"):
+        self.info = {"pid": pid, "ppid": ppid, "name": name, "cmdline": cmdline, "create_time": 1.0}
+        self._cwd = cwd
+
+    def cwd(self):
+        return self._cwd
+
+
+def test_codex_processes_finds_clients_and_skips_wrappers(monkeypatch):
+    from switchboard import platform
+
+    procs = [
+        _FakeProc(10, 1, "codex", ["/opt/bin/codex", "resume", "abc"]),
+        # npm on Windows: node wrapper (kept) starting the real binary (skipped as a child)
+        _FakeProc(20, 1, "node.exe", ["node.exe", "C:\\npm\\codex.js", "-m", "o3"]),
+        _FakeProc(21, 20, "codex.exe", ["C:\\npm\\codex.exe", "-m", "o3"]),
+        _FakeProc(30, 1, "python", ["python", "codex_notes.py"]),  # not codex
+        _FakeProc(40, 1, "codex", []),  # command line hidden by the OS
+    ]
+    monkeypatch.setattr(platform.psutil, "process_iter", lambda attrs: iter(procs))
+    found = {p.pid: p.args for p in platform.codex_processes()}
+    assert found == {10: ("resume", "abc"), 20: ("-m", "o3"), 40: ()}

@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from .cache import ParseCache
-from .platform import codex_client_cwds
+from .platform import CodexProcess, codex_processes
 from .sources import claude, codex
 
 log = logging.getLogger(__name__)
@@ -29,13 +29,13 @@ class SessionStore:
         codex_home: Path,
         cache: ParseCache,
         poll_interval: float = 5.0,
-        client_cwds: Callable[[], set[str]] = codex_client_cwds,
+        codex_processes: Callable[[], list[CodexProcess]] = codex_processes,
     ) -> None:
         self.claude_home = claude_home
         self.codex_home = codex_home
         self.cache = cache
         self.poll_interval = poll_interval
-        self._client_cwds = client_cwds
+        self._codex_processes = codex_processes
         self._lock = threading.Lock()
         self._sessions: list[dict[str, Any]] = []
         self._version = 0
@@ -70,7 +70,7 @@ class SessionStore:
         except Exception:
             log.exception("Failed to read Claude Code sessions")
         try:
-            sessions += codex.list_sessions(self.codex_home, self.cache, self._client_cwds())
+            sessions += codex.list_sessions(self.codex_home, self.cache, self._codex_processes())
         except Exception:
             log.exception("Failed to read Codex sessions")
 

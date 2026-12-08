@@ -13,6 +13,24 @@ Entry format:
 
 ---
 
+### 2026-12-07: Phase 2 step 2 (1A), Codex terminals and per-session Codex status
+- **Files:** `switchboard/platform.py` (`codex_processes`, `CodexProcess`; replaces `codex_client_cwds`), `switchboard/sources/codex.py`
+  (`read_client_args`, `_open_sessions`, fork fields, `PARSER_KEY` codex-v2), `switchboard/models.py` (`forked_from`), `switchboard/store.py`,
+  `static/{index.html,app.js,style.css}` (fork label), tests (`test_codex.py` +9, `test_core.py` +1), `README.md`, `docs/OVERVIEW.md`, `CLAUDE.md`.
+- **What:**
+  - Codex "idle" is now **per session** instead of per folder. Each running `codex` process is mapped to the session it has open:
+    `resume <id>` gives that id; `codex`, `codex fork` and `codex exec` claim the newest thread created in their folder after they started
+    (newest process first). Background services (`app-server`, `exec-server`, …) are ignored.
+  - Open Codex sessions carry the terminal's `pid`, so Switchboard terminals get their session id (tab label, Show button).
+  - Forks get `forked_from` and a ⑂ label on the card. Closed forks with no messages of their own are hidden.
+  - **Fix (found by the user):** a fork terminal reported the *original* session's id, so the original card linked to the fork's terminal
+    and the fork's card offered Fork instead of Show. `Terminal.info()` now gives `session_id` only for resume (new and fork are found by pid),
+    plus `source_session_id`. The tab label reads "fork of <title>" until the fork's own title appears. Regression test added.
+  - Program detection handles both `\` and `/` in paths (Windows npm `node codex.js`), and wrapper/child duplicates are dropped.
+- **Why:** the old folder-wide rule marked every Codex session in a folder as idle as soon as any Codex ran there, which blocked Resume on all of them.
+  The ChatGPT app's `exec-server` process would also have marked its folder idle.
+- **Commit:** uncommitted
+
 ### 2026-12-07: Security doc, overview doc, anti-clickjacking headers
 - **Files:** new `SECURITY.md`, `docs/OVERVIEW.md`; `switchboard/api.py` (`SecurityHeadersMiddleware`), `tests/test_core.py`, `README.md`, `CLAUDE.md`.
 - **What:**

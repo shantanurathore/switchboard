@@ -128,6 +128,8 @@ body {
 .row3 { display: flex; gap: 12px; margin-top: 6px; font-size: 12px; color: var(--muted); }
 .branch:empty { display: none; }
 .branch::before { content: "⎇ "; }
+.fork { font-size: 11px; padding: 0 6px; border: 1px solid var(--border); border-radius: 999px; opacity: .8; }
+.fork::before { content: "⑂ "; }
 .sid { font-size: 11px; opacity: .7; user-select: all; }
 
 .empty { margin-top: 40px; text-align: center; color: var(--muted); }

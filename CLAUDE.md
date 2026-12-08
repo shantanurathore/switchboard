@@ -80,7 +80,7 @@ Use the project venv: `.venv/bin/...` on macOS, `.venv\Scripts\...` on Windows.
 - Lint/format: `ruff check . && ruff format --check .`
 
 ### Code map
-- `switchboard/platform.py`: **all** OS-specific code (data folders, app-data folder, pid and process checks)
+- `switchboard/platform.py`: **all** OS-specific code (data folders, app-data folder, pid and process checks, `codex_processes()` listing; what Codex arguments *mean* is decided in `sources/codex.py`)
 - `switchboard/sources/claude.py`, `sources/codex.py`: read each tool's files and produce `models.Session` records.
   The format notes are in each module's docstring.
 - `switchboard/cache.py`: SQLite cache of parsed transcripts, keyed by path, size, mtime and parser version.

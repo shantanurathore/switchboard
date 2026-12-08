@@ -7,12 +7,16 @@ Layout (Codex CLI 0.174):
                             transcript entries {type, timestamp, payload}; `event_msg` payloads
                             `task_started` / `task_complete` (with last_agent_message) mark turns.
 A background `codex app-server` daemon (pid in <home>/app-server-daemon/daemon.pid) owns the
-threads. Ctrl+C in the terminal UI only *detaches*: an unfinished turn keeps running in the
-daemon, and `codex resume <id>` reattaches. So:
+threads. Terminal UIs are clients of it: Ctrl+C only *detaches* (an unfinished turn keeps
+running), and several clients can attach to one thread. So:
   active = a turn is in progress (task_started without task_complete) and the daemon is alive,
            whether or not a terminal is attached
-  idle   = no turn in progress, but a Codex client process is running in the session's folder
+  idle   = no turn in progress, but a Codex terminal has this session open
   closed = otherwise
+Which session a running `codex` process has open comes from its command line
+(`resume <id>`), or, for `codex` / `codex fork <id>`, from the thread created in its folder
+after it started. `codex fork` writes the new thread at once, even before any prompt, with
+`forked_from_id` in its session_meta; forks with no messages of their own are hidden.
 """
 
 from __future__ import annotations
@@ -25,13 +29,63 @@ from pathlib import Path
 from typing import Any
 
 from ..cache import ParseCache
+from ..launch import UUID_RE
 from ..models import MAX_MESSAGE_CHARS, MAX_TITLE_CHARS, Session, clip
-from ..platform import normalize_path, pid_alive
+from ..platform import CodexProcess, normalize_path, pid_alive
 from . import iter_jsonl, looks_like_noise, ms_to_s, parse_iso
 
 log = logging.getLogger(__name__)
 
-PARSER_KEY = "codex-v1"
+PARSER_KEY = "codex-v2"
+
+# Codex subcommands that don't open a session (servers, setup, utilities).
+NON_SESSION_COMMANDS = frozenset(
+    {
+        "app-server",
+        "exec-server",
+        "mcp-server",
+        "mcp",
+        "login",
+        "logout",
+        "completion",
+        "sandbox",
+        "debug",
+        "apply",
+        "a",
+        "cloud",
+        "features",
+        "help",
+        "agents",
+        "responses-api-proxy",
+        "stdio-to-uds",
+        "generate-ts",
+        "generate-json-schema",
+    }
+)
+# Global options that take a value, so the value isn't mistaken for a subcommand.
+_VALUE_OPTIONS = frozenset(
+    {
+        "-c",
+        "--config",
+        "-m",
+        "--model",
+        "-p",
+        "--profile",
+        "-C",
+        "--cd",
+        "-s",
+        "--sandbox",
+        "-a",
+        "--ask-for-approval",
+        "-i",
+        "--image",
+        "--enable",
+        "--disable",
+        "--add-dir",
+        "--remote",
+        "--local-provider",
+    }
+)
 
 
 def find_state_db(home: Path) -> Path | None:
@@ -84,6 +138,8 @@ def parse_rollout(path: Path) -> dict[str, Any]:
         "last_message_role": None,
         "turn_open": False,
         "last_activity": None,
+        "forked_from": None,
+        "message_count": 0,
     }
     for entry in iter_jsonl(path):
         payload = entry.get("payload")
@@ -93,7 +149,9 @@ def parse_rollout(path: Path) -> dict[str, Any]:
         if ts is not None:
             s["last_activity"] = ts
         kind, sub = entry.get("type"), payload.get("type")
-        if kind == "event_msg" and sub == "task_started":
+        if kind == "session_meta":
+            s["forked_from"] = payload.get("forked_from_id") or None
+        elif kind == "event_msg" and sub == "task_started":
             s["turn_open"] = True
         elif kind == "event_msg" and sub == "task_complete":
             s["turn_open"] = False
@@ -106,12 +164,79 @@ def parse_rollout(path: Path) -> dict[str, Any]:
                 continue  # developer / system instructions
             text = _text_of(payload.get("content")).strip()
             if text and not looks_like_noise(text):
+                s["message_count"] += 1
                 s["last_message"] = clip(text, MAX_MESSAGE_CHARS)
                 s["last_message_role"] = role
     return s
 
 
-def list_sessions(home: Path, cache: ParseCache, client_cwds: set[str]) -> list[Session]:
+def read_client_args(
+    args: tuple[str, ...] | list[str],
+) -> tuple[str, str | None, str | None] | None:
+    """What a `codex` command line opens: (mode, session ref, --cd folder), or None.
+
+    mode is "resume" (ref = id or name; None means --last or the picker) or "new" (plain
+    `codex [prompt]`, `codex fork <id>`, `codex exec ...`: a thread created after start).
+    """
+    mode: str | None = None
+    ref: str | None = None
+    cd: str | None = None
+    i = 0
+    while i < len(args):
+        arg = args[i]
+        if arg in _VALUE_OPTIONS:
+            if arg in ("-C", "--cd") and i + 1 < len(args):
+                cd = args[i + 1]
+            i += 2
+            continue
+        if arg.startswith("--cd="):
+            cd = arg.split("=", 1)[1]
+        if arg.startswith("-"):
+            i += 1
+            continue
+        if mode is None:
+            if arg in NON_SESSION_COMMANDS:
+                return None
+            mode = "resume" if arg == "resume" else "new"
+            if arg not in ("resume", "fork", "exec", "e", "review"):
+                break  # a prompt: `codex "fix the tests"`
+        elif mode == "resume" and ref is None:
+            ref = arg
+        i += 1
+    return (mode or "new", ref, cd)
+
+
+def _open_sessions(threads: list[dict[str, Any]], processes: list[CodexProcess]) -> dict[str, int]:
+    """Map thread id -> pid of the Codex terminal that has it open."""
+    by_cwd: dict[str, list[dict[str, Any]]] = {}
+    for t in threads:
+        by_cwd.setdefault(normalize_path(t.get("cwd") or ""), []).append(t)
+    opened: dict[str, int] = {}
+    # Newest process first, so each claims the newest thread created after it started.
+    for proc in sorted(processes, key=lambda p: p.started_at, reverse=True):
+        parsed = read_client_args(proc.args)
+        if parsed is None:
+            continue
+        mode, ref, cd = parsed
+        cwd = proc.cwd if cd is None else normalize_path(Path(proc.cwd, cd))
+        here = [t for t in by_cwd.get(cwd, []) if t["id"] not in opened]
+        chosen: dict[str, Any] | None = None
+        if mode == "resume" and ref:
+            chosen = next((t for t in threads if t["id"] == ref), None)
+            if chosen is None and not UUID_RE.match(ref):  # resumed by name
+                chosen = next((t for t in here if t.get("name") == ref), None)
+        elif mode == "resume":  # --last or the picker: best guess is the latest in this folder
+            chosen = max(here, key=lambda t: t.get("updated_at_ms") or 0, default=None)
+        else:
+            since_ms = (proc.started_at - 2) * 1000
+            newer = [t for t in here if (t.get("created_at_ms") or 0) >= since_ms]
+            chosen = max(newer, key=lambda t: t.get("created_at_ms") or 0, default=None)
+        if chosen is not None:
+            opened.setdefault(chosen["id"], proc.pid)
+    return opened
+
+
+def list_sessions(home: Path, cache: ParseCache, processes: list[CodexProcess]) -> list[Session]:
     db = find_state_db(home)
     if db is None:
         return []
@@ -121,16 +246,18 @@ def list_sessions(home: Path, cache: ParseCache, client_cwds: set[str]) -> list[
         log.warning("Could not read Codex state database %s: %s", db, exc)
         return []
 
+    threads = [
+        t
+        for t in threads
+        if t.get("id")
+        and not t.get("archived")
+        and t.get("thread_source") in (None, "user")
+        and not t.get("attached_thread_parent_id")  # sub-agent threads
+    ]
     daemon_up = daemon_alive(home)
+    opened = _open_sessions(threads, processes)
     sessions: list[Session] = []
     for t in threads:
-        if t.get("archived"):
-            continue
-        if t.get("thread_source") not in (None, "user") or t.get("attached_thread_parent_id"):
-            continue  # sub-agent threads
-        if not t.get("id"):
-            continue
-
         rollout = Path(t["rollout_path"]) if t.get("rollout_path") else None
         summary: dict[str, Any] = {}
         if rollout is not None and rollout.is_file():
@@ -142,10 +269,12 @@ def list_sessions(home: Path, cache: ParseCache, client_cwds: set[str]) -> list[
         cwd = t.get("cwd") or ""
         if summary.get("turn_open") and daemon_up:
             status = "active"  # may be running detached, with no terminal attached
-        elif normalize_path(cwd) in client_cwds:
+        elif t["id"] in opened:
             status = "idle"
         else:
             status = "closed"
+        if status == "closed" and summary.get("forked_from") and not summary.get("message_count"):
+            continue  # a fork that was opened but never used
 
         preview = t.get("preview") or t.get("first_user_message") or ""
         title = t.get("name") or t.get("title") or preview or "(untitled session)"
@@ -172,6 +301,8 @@ def list_sessions(home: Path, cache: ParseCache, client_cwds: set[str]) -> list[
                 last_message_role=summary.get("last_message_role") or ("user" if preview else None),
                 git_branch=t.get("git_branch"),
                 transcript_path=str(rollout) if rollout else None,
+                pid=opened.get(t["id"]),
+                forked_from=summary.get("forked_from"),
             )
         )
     return sessions

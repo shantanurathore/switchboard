@@ -53,7 +53,7 @@ def client(tmp_path, monkeypatch):
         json.dumps({"pid": os.getpid(), "sessionId": OPEN_SID, "status": "idle"})
     )
 
-    store = SessionStore(home, tmp_path / ".codex", ParseCache(), client_cwds=set)
+    store = SessionStore(home, tmp_path / ".codex", ParseCache(), codex_processes=list)
     store.refresh()
     app = create_app(store, background=False, token=TOKEN)
     with TestClient(app) as c:
@@ -160,6 +160,10 @@ def test_resume_open_session_is_blocked_but_fork_works(client):
 
     r = client.post("/api/terminals", json={**body, "mode": "fork"}, headers=AUTH)
     assert r.status_code == 200
+    fork = r.json()["terminal"]
+    # The fork is a different session: it must not be linked to the original's card.
+    assert fork["session_id"] != OPEN_SID
+    assert fork["source_session_id"] == OPEN_SID
 
 
 def test_unknown_session_and_bad_folder(client):

@@ -72,7 +72,7 @@ common install locations, including the Codex bundled with the ChatGPT desktop a
 | Tool | Session list | Live status |
 |---|---|---|
 | Claude Code | `~/.claude/projects/<folder>/<session>.jsonl` transcripts | `~/.claude/sessions/<pid>.json` exists while a session runs and reports busy or idle |
-| Codex | `threads` table in `~/.codex/state_N.sqlite`, opened read-only, plus rollout transcripts | an unfinished turn while Codex's background daemon is alive means active; a Codex process in the project folder means idle |
+| Codex | `threads` table in `~/.codex/state_N.sqlite`, opened read-only, plus rollout transcripts | an unfinished turn while Codex's background daemon is alive means active; a running `codex` process that has the session open (`codex resume <id>`, or the session it created) means idle |
 
 These are internal formats of each tool and may change between versions. The parsers skip anything
 they don't recognize and are covered by tests that use made-up sample data.

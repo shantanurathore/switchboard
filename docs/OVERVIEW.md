@@ -73,8 +73,11 @@ tested against synthetic samples.
 - `~/.codex/sessions/YYYY/MM/DD/rollout-*-<id>.jsonl`: the transcript. `task_started` / `task_complete`
   events show whether a turn is in progress, and `task_complete` carries the last reply.
 - Codex keeps a background daemon that owns running sessions, even after you press Ctrl+C in the
-  terminal. So **active** = a turn is open and the daemon is alive; **idle** = a Codex client process is open in that
-  folder; otherwise **closed**.
+  terminal. Terminals are just clients of that daemon. So **active** = a turn is open and the daemon is alive;
+  **idle** = a running `codex` process has that session open. That's read from its command line (`codex resume <id>`),
+  or, for a new session or fork, it's the session Codex created in that folder after the process started. Anything else is **closed**.
+- Forks record their origin (`forked_from_id`), so the dashboard labels them. Codex writes a fork straight away, even before
+  you type, so forks with no messages of their own are hidden.
 
 ---
 

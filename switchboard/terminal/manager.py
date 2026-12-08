@@ -45,7 +45,10 @@ class Terminal:
             "id": self.id,
             "tool": self.spec.tool,
             "mode": self.spec.mode,
-            "session_id": self.spec.session_id,
+            # Only a resumed terminal runs the session it was started with. New sessions and forks
+            # get their own id once the CLI writes it; the API fills that in by process id.
+            "session_id": self.spec.session_id if self.spec.mode == "resume" else None,
+            "source_session_id": self.spec.session_id,
             "project_path": self.spec.cwd,
             "pid": self.pty.pid,
             "created_at": self.created_at,

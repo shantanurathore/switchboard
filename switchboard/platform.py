@@ -8,7 +8,8 @@ from __future__ import annotations
 import logging
 import os
 import sys
-from pathlib import Path
+from dataclasses import dataclass
+from pathlib import Path, PurePosixPath
 
 import psutil
 
@@ -110,26 +111,57 @@ def known_tool_locations(tool: str) -> list[Path]:
     }.get(tool, [])
 
 
-def codex_client_cwds() -> set[str]:
-    """Working folders of running Codex client processes (terminal UI / exec).
+@dataclass(frozen=True)
+class CodexProcess:
+    """A running `codex` process. What its arguments mean is decided in sources/codex.py."""
 
-    Codex's background `app-server` daemon is excluded: it keeps sessions loaded after
-    the user quits, so it says nothing about whether a session is open.
+    pid: int
+    cwd: str  # normalized
+    args: tuple[str, ...]  # command-line arguments after the codex program itself
+    started_at: float  # epoch seconds
+
+
+def _program_stem(arg: str) -> str:
+    """`C:\\npm\\codex.js` or `/usr/bin/codex` -> `codex`, whichever OS we're on."""
+    return PurePosixPath(arg.replace("\\", "/")).stem.lower()
+
+
+def _codex_arg_index(name: str, cmdline: list[str]) -> int | None:
+    """Index of the codex program in a command line (`codex ...`, or `node codex.js ...`)."""
+    for i, arg in enumerate(cmdline[:2]):
+        if _program_stem(arg) == "codex":
+            return i
+    if not cmdline and _program_stem(name) == "codex":
+        return -1  # command line not readable; arguments unknown
+    return None
+
+
+def codex_processes() -> list[CodexProcess]:
+    """Every running Codex process with its folder, arguments and start time.
+
+    A wrapper that starts the real binary (npm's `node codex.js` on Windows) would show up
+    twice, so a process whose parent is also a Codex process is left out.
     """
-    cwds: set[str] = set()
-    for proc in psutil.process_iter(["name", "cmdline"]):
+    found: dict[int, tuple[int | None, CodexProcess]] = {}
+    for proc in psutil.process_iter(["pid", "ppid", "name", "cmdline", "create_time"]):
         try:
-            name = (proc.info.get("name") or "").lower()
-            cmdline = proc.info.get("cmdline") or []
-            if "codex" not in name and not any(
-                Path(arg).stem.lower() == "codex" for arg in cmdline[:2]
-            ):
-                continue
-            if "app-server" in cmdline:
+            info = proc.info
+            cmdline = info.get("cmdline") or []
+            index = _codex_arg_index(info.get("name") or "", cmdline)
+            if index is None:
                 continue
             cwd = proc.cwd()
         except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess, OSError):
             continue
-        if cwd and normalize_path(cwd) not in {normalize_path("/"), normalize_path(Path.home())}:
-            cwds.add(normalize_path(cwd))
-    return cwds
+        if not cwd:
+            continue
+        found[info["pid"]] = (
+            info.get("ppid"),
+            CodexProcess(
+                pid=info["pid"],
+                cwd=normalize_path(cwd),
+                args=tuple(cmdline[index + 1 :]) if index >= 0 else (),
+                started_at=float(info.get("create_time") or 0.0),
+            ),
+        )
+    return [process for parent, process in found.values() if parent not in found]

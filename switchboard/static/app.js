@@ -170,6 +170,12 @@ function renderSession(s) {
   }
 
   li.querySelector(".branch").textContent = s.git_branch && s.git_branch !== "HEAD" ? s.git_branch : "";
+  if (s.forked_from) {
+    const fork = li.querySelector(".fork");
+    const parent = state.sessions.find((o) => o.tool === s.tool && o.session_id === s.forked_from);
+    fork.hidden = false;
+    fork.title = `Forked from ${parent ? `"${parent.title}"` : s.forked_from}`;
+  }
   li.querySelector(".sid").textContent = s.session_id;
   li.querySelector(".sid").title = "Session ID";
 
@@ -232,7 +238,10 @@ function syncTerminals(list) {
 function terminalLabel(info) {
   const session = state.sessions.find((s) => s.tool === info.tool && s.session_id === info.session_id);
   const project = info.project_path.split(/[\\/]/).filter(Boolean).pop() || info.project_path;
-  const what = session ? session.title : info.mode === "new" ? "new session" : info.mode;
+  const source = state.sessions.find((s) => s.tool === info.tool && s.session_id === info.source_session_id);
+  const what = session ? session.title
+    : info.mode === "fork" ? `fork of ${source ? source.title : "session"}`
+    : "new session";
   return `${TOOL_LABEL[info.tool]} · ${project} · ${what}`;
 }
 
