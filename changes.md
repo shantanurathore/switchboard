@@ -22,7 +22,7 @@ Entry format:
   - SECURITY.md: threat model, eight attacks with their defenses, an endpoint table, known limits, the tests that cover each defense,
     contributor rules, and how to report a vulnerability. OVERVIEW.md: the problem, the idea, why no SDK, data sources, architecture, decisions.
 - **Why:** the user asked for the docs. Writing the threat model turned up a missing clickjacking defense: the real page carries the token, so a hidden iframe could have been used to trick clicks and typing.
-- **Commit:** uncommitted
+- **Commit:** 2694852
 
 ### 2026-12-07: Phase 2 step 1, in-browser terminals (resume / fork / new)
 - **Files:** new `switchboard/launch.py`, `switchboard/terminal/{__init__,pty_posix,pty_windows,manager}.py`,
@@ -36,7 +36,7 @@ Entry format:
   - UI: Resume, Fork and Show buttons on cards, + Claude and + Codex per project, and a bottom dock with tabs, minimize and close.
   - 29 new tests (48 total), including the security rejections.
 - **Why:** Phase 2: work in any session from the dashboard.
-- **Commit:** uncommitted
+- **Commit:** 2694852
 
 ### 2026-12-06: Phase 1, read-only session dashboard + MIT license
 - **Files:** `pyproject.toml`, `switchboard/` (`__init__`, `__main__`, `models`, `platform`, `cache`, `store`,

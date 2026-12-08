@@ -11,7 +11,7 @@ the **discoveries**, and the **next steps**.
 - [ ] Verify Codex *idle* detection with a Codex terminal session left open (expected: a client process whose working folder is the project). Also check
       the ChatGPT desktop app and VS Code Codex sessions.
 - [ ] Add screenshots to the README. (License done: MIT, chosen by the user on 2026-12-06.)
-- [x] Phase 2 step 1: PTY layer, manager, secure WebSocket, resume/fork/new, and a basic dock (see Session 3). Uncommitted.
+- [x] Phase 2 step 1: PTY layer, manager, secure WebSocket, resume/fork/new, and a basic dock (see Session 3). Committed 2694852.
 - [ ] **User check of step 1 in a real browser:** resume a closed session, start a new one, switch tabs, minimize, reload the page (should reattach).
 - [ ] Phase 2 step 2: Codex. Resume and fork with the bundled ChatGPT.app binary, and find out whether two clients can attach to one daemon thread.
 - [ ] Phase 2 step 3: dock polish (resizable height, close confirmation built into the page instead of `confirm()`, keyboard shortcuts, tab labels for new sessions).
