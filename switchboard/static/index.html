@@ -3,7 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="switchboard-token" content="__SWITCHBOARD_TOKEN__">
   <title>Switchboard</title>
+  <link rel="stylesheet" href="vendor/xterm.css">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -29,17 +31,33 @@
     </div>
   </section>
 
+  <p class="notice" id="notice" role="status" hidden></p>
+
   <main id="projects" aria-live="polite"></main>
   <p class="empty" id="empty" hidden>No sessions match.</p>
 
+  <section class="dock" id="dock" hidden aria-label="Terminals">
+    <div class="dock-bar">
+      <div class="tabs" id="tabs" role="tablist"></div>
+      <button class="dock-toggle" id="dock-toggle" title="Minimize terminals" aria-expanded="true"></button>
+    </div>
+    <div class="dock-body" id="dock-body"></div>
+  </section>
+
   <template id="project-tpl">
     <section class="project">
-      <button class="project-head" aria-expanded="true">
-        <span class="chevron" aria-hidden="true"></span>
-        <span class="project-name"></span>
-        <span class="project-path"></span>
+      <div class="project-head">
+        <button class="project-toggle" aria-expanded="true">
+          <span class="chevron" aria-hidden="true"></span>
+          <span class="project-name"></span>
+          <span class="project-path"></span>
+        </button>
         <span class="project-meta"></span>
-      </button>
+        <span class="new-buttons">
+          <button class="btn small new" data-new="claude" title="Start a new Claude Code session here">+ Claude</button>
+          <button class="btn small new" data-new="codex" title="Start a new Codex session here">+ Codex</button>
+        </span>
+      </div>
       <ul class="sessions"></ul>
     </section>
   </template>
@@ -51,6 +69,7 @@
         <span class="tool"></span>
         <span class="title"></span>
         <time class="when"></time>
+        <button class="btn small action"></button>
       </div>
       <p class="message"><span class="who"></span><span class="text"></span></p>
       <div class="row3">
@@ -60,6 +79,8 @@
     </li>
   </template>
 
+  <script src="vendor/xterm.js"></script>
+  <script src="vendor/addon-fit.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

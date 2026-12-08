@@ -5,10 +5,19 @@ Switchboard is a local web dashboard that finds every **Claude Code** and **Code
 machine, across all your project folders, and shows them in one place: which are working, which are
 waiting on you, and which are closed.
 
-> **Status:** Phase 1 (read-only session discovery). Resuming sessions in an in-browser terminal
-> and "waiting on me" alerts are next. See the [roadmap](#roadmap).
+**Read more:** [the idea and how it works](docs/OVERVIEW.md) · [security model](SECURITY.md)
 
-## Features (Phase 1)
+> **Status:** Phase 2 in progress. Sessions can now be resumed, forked or started in an in-browser
+> terminal. See the [roadmap](#roadmap).
+
+## Features
+**Work in any session (Phase 2)**
+- **Resume** a closed session, **Fork** one that's open elsewhere (the original stays untouched), or start a
+  **new** Claude Code / Codex session in any project, all in a real terminal in the page (xterm.js)
+- Several terminals in tabs; minimize the dock and switch freely
+- Closing the browser tab doesn't kill anything: reopen the page and you're reattached, with recent output
+
+**See every session (Phase 1)**
 - Lists Claude Code and Codex sessions grouped by project folder
 - Live status for each session: **active** (working), **idle** (open, waiting on you), **closed**
 - Title, last message, git branch and last activity time for each session
@@ -20,6 +29,10 @@ waiting on you, and which are closed.
 - Runs on `127.0.0.1` only and makes **no outside network calls**.
 - Only **reads** the standard `~/.claude` and `~/.codex` folders and never modifies them.
 - Rejects requests addressed to any other hostname, which protects against DNS rebinding.
+- Anything that starts or controls a terminal needs a secret token, created fresh each time the server starts, and must come
+  from the dashboard page itself (Origin check). Only `claude` and `codex` can ever be launched, and never through a shell.
+- The dashboard refuses to be shown inside another site's iframe (anti-clickjacking headers).
+- Full threat model, the attack each layer blocks, and the tests that prove it: **[SECURITY.md](SECURITY.md)**.
 - Its own cache lives in your user app-data folder (macOS: `~/Library/Application Support/Switchboard`,
   Windows: `%LOCALAPPDATA%\Switchboard`).
 
@@ -51,7 +64,9 @@ Next time, just `cd` into the folder, activate the venv, and run `switchboard`. 
 `.venv/bin/switchboard` (macOS) or `.venv\Scripts\switchboard` (Windows).
 
 Options: `--port 9000`, `--no-browser`.
-Environment overrides: `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `SWITCHBOARD_DATA_DIR`.
+Environment overrides: `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `SWITCHBOARD_DATA_DIR`, and
+`SWITCHBOARD_CLAUDE_BIN` / `SWITCHBOARD_CODEX_BIN` if a CLI isn't found automatically (Switchboard also checks
+common install locations, including the Codex bundled with the ChatGPT desktop app on macOS).
 
 ## How it works
 | Tool | Session list | Live status |
@@ -71,7 +86,7 @@ ruff check . && ruff format --check .
 
 ## Roadmap
 1. ✅ **Session discovery**: a read-only dashboard
-2. **Open and interact**: resume any session in an in-browser terminal (xterm.js) and start new sessions
+2. 🚧 **Open and interact**: resume any session in an in-browser terminal (xterm.js) and start new sessions
 3. **Waiting on me**: Claude Code hooks flag sessions that need your input or approval
 
 ## License

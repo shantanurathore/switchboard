@@ -77,13 +77,15 @@ body {
   border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow);
   overflow: hidden;
 }
-.project-head {
-  display: flex; align-items: baseline; gap: 10px; width: 100%;
-  padding: 12px 16px; border: 0; background: none; color: inherit;
+.project-head { display: flex; align-items: center; gap: 10px; padding: 8px 12px 8px 4px; }
+.project-toggle {
+  flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 10px;
+  padding: 4px 12px; border: 0; background: none; color: inherit;
   font: inherit; text-align: left; cursor: pointer;
 }
 .chevron::before { content: "▾"; display: inline-block; color: var(--muted); transition: transform .15s; }
-.project-head[aria-expanded="false"] .chevron::before { transform: rotate(-90deg); }
+.project-toggle[aria-expanded="false"] .chevron::before { transform: rotate(-90deg); }
+.new-buttons { display: inline-flex; gap: 6px; }
 .project-name { font-weight: 600; font-size: 15px; }
 .project-path {
   flex: 1; min-width: 0; color: var(--muted); font-size: 12px;
@@ -92,7 +94,7 @@ body {
 .project-meta { color: var(--muted); font-size: 12px; white-space: nowrap; }
 
 .sessions { list-style: none; margin: 0; padding: 0; }
-.project-head[aria-expanded="false"] + .sessions { display: none; }
+.project.collapsed .sessions { display: none; }
 .session { padding: 12px 16px 12px 40px; border-top: 1px solid var(--border); }
 
 .row1 { display: flex; align-items: center; gap: 8px; min-width: 0; }
@@ -130,7 +132,67 @@ body {
 
 .empty { margin-top: 40px; text-align: center; color: var(--muted); }
 
+/* ---------- buttons & notices ---------- */
+.btn {
+  border: 1px solid var(--border); border-radius: 7px; background: var(--panel); color: var(--text);
+  font: inherit; cursor: pointer; white-space: nowrap;
+}
+.btn.small { padding: 3px 10px; font-size: 12px; }
+.btn:hover:not(:disabled) { border-color: var(--accent); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+.btn:focus-visible, .tab button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+.notice {
+  margin: 10px 0 0; padding: 10px 14px; border-radius: 8px;
+  border: 1px solid var(--border); background: var(--panel);
+}
+.notice.error { border-color: #d64545; color: #d64545; }
+
+/* ---------- terminal dock ---------- */
+:root { --dock-h: min(55vh, 560px); }
+body.has-dock { padding-bottom: calc(var(--dock-h) + 24px); }
+body.has-dock.dock-min { padding-bottom: 64px; }
+
+.dock {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 5;
+  display: flex; flex-direction: column; height: var(--dock-h);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  background: #0f1115; border-top: 1px solid #2a2f37;
+  box-shadow: 0 -6px 24px rgba(0, 0, 0, .18);
+}
+.dock.minimized { height: auto; }
+.dock.minimized .dock-body { display: none; }
+.dock-bar { display: flex; align-items: stretch; background: #171a20; border-bottom: 1px solid #2a2f37; }
+.tabs { flex: 1; display: flex; overflow-x: auto; min-width: 0; }
+.tab {
+  display: flex; align-items: center; max-width: 320px; flex-shrink: 0;
+  border-right: 1px solid #2a2f37; color: #949ba6;
+}
+.tab.on { background: #0f1115; color: #e6e8eb; box-shadow: inset 0 2px 0 var(--accent); }
+.tab.claude .tab-label::before, .tab.codex .tab-label::before {
+  content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 7px;
+}
+.tab.claude .tab-label::before { background: #e0875f; }
+.tab.codex .tab-label::before { background: #6aa1ff; }
+.tab.exited .tab-label { text-decoration: line-through; opacity: .6; }
+.tab button { border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.tab-label {
+  padding: 8px 4px 8px 12px; font-size: 12px; min-width: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.tab-close { padding: 4px 10px; font-size: 15px; line-height: 1; }
+.tab-close:hover { color: #fff; }
+.dock-toggle {
+  width: 40px; border: 0; border-left: 1px solid #2a2f37; background: none; color: #949ba6; cursor: pointer;
+}
+.dock-toggle::before { content: "▾"; }
+.dock.minimized .dock-toggle::before { content: "▴"; }
+.dock-body { flex: 1; min-height: 0; position: relative; }
+.pane { position: absolute; inset: 0; padding: 6px 4px 4px 10px; }
+
 @media (max-width: 560px) {
   .session { padding-left: 16px; }
   .project-path { display: none; }
+  .new-buttons .btn { padding: 3px 6px; }
 }

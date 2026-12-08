@@ -11,15 +11,83 @@ the **discoveries**, and the **next steps**.
 - [ ] Verify Codex *idle* detection with a Codex terminal session left open (expected: a client process whose working folder is the project). Also check
       the ChatGPT desktop app and VS Code Codex sessions.
 - [ ] Add screenshots to the README. (License done: MIT, chosen by the user on 2026-12-06.)
-- [ ] Phase 2 planning: in-browser terminal (xterm.js plus a per-OS PTY layer, `pywinpty` on Windows and `ptyprocess` on macOS, behind one
-      interface), resume commands `claude --resume <id>` / `codex resume <id>`.
+- [x] Phase 2 step 1: PTY layer, manager, secure WebSocket, resume/fork/new, and a basic dock (see Session 3). Uncommitted.
+- [ ] **User check of step 1 in a real browser:** resume a closed session, start a new one, switch tabs, minimize, reload the page (should reattach).
+- [ ] Phase 2 step 2: Codex. Resume and fork with the bundled ChatGPT.app binary, and find out whether two clients can attach to one daemon thread.
+- [ ] Phase 2 step 3: dock polish (resizable height, close confirmation built into the page instead of `confirm()`, keyboard shortcuts, tab labels for new sessions).
 - [ ] Find out which values Claude's `sessions/<pid>.json` `status` field takes besides `busy`. The code currently treats anything else as idle;
       a "waiting for approval" value would be useful for Phase 3.
 - [ ] Decide whether a cleaned-up version of the spec (without employer details) should go in the repo as `docs/SPEC.md`, so it's available on the Windows clone.
-- [ ] Discuss whether to add more structure docs (e.g. `ARCHITECTURE.md`).
+- [x] Structure docs: `SECURITY.md` and `docs/OVERVIEW.md` (architecture lives in OVERVIEW for now).
+- [ ] User: enable Private vulnerability reporting on GitHub (Settings → Security).
 - [x] Frontend decided: plain HTML + JS.
 - [x] Push the scaffolding commits to GitHub: pushed over SSH (`03e7628..56aef85`), and `main` tracks `origin/main`.
 - [x] Phase 1: session log paths and formats on macOS (see Session 2). Real Codex session inspected.
+
+---
+
+## Session 4 (2026-12-07): Docs and a security review
+- The user asked for a security document and a general overview document, then commit and push.
+- **Found while writing the threat model: no anti-framing headers.** The dashboard could have been shown in another site's
+  hidden iframe (clickjacking), and because the real page carries the token, the token check alone didn't stop that.
+  Fixed with `SecurityHeadersMiddleware`, plus a test. Checked live on uvicorn: headers present, SSE still streams, foreign Host still gets 400.
+- **Clarified for the user:** Switchboard uses **no Claude/Codex SDK**. It reads the tools' files and runs the real CLIs in a PTY.
+  *Why:* the goal is the user's own sessions with the real interface; no API keys, nothing reimplemented.
+- **Known limits recorded in SECURITY.md:** the read-only GET endpoints have no token (protected by the Host check and no CORS),
+  other local users on a shared machine could read the session list, and the token appears in the WS URL in the local console log.
+- Docs added: `SECURITY.md` (root, so GitHub's Security tab shows it), `docs/OVERVIEW.md`. Both listed in CLAUDE.md.
+- **To do (user):** enable *Private vulnerability reporting* in the GitHub repo settings (Settings → Security) so the
+  "Report a vulnerability" button that SECURITY.md mentions exists.
+
+---
+
+## Session 3 (2026-12-07): Phase 2 plan (open and interact)
+
+**Discoveries**
+- Claude CLI (`/opt/homebrew/bin/claude`): `--resume <id>`, `--continue`, `--fork-session` (when resuming, creates a new session ID),
+  `--session-id <uuid>`. Run it in the session's `cwd`, because transcripts are stored per project.
+- **`codex` is not on PATH on this Mac.** The only Codex is bundled inside the ChatGPT app:
+  `/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex` (`codex-cli 0.174.0-alpha.17`).
+  Commands: `codex resume [SESSION_ID] [PROMPT]` (also `--last`), `codex fork`, `codex agents`. Whether two clients can attach
+  to the same daemon thread is **still to verify**.
+
+**Plan (approved)**
+- Architecture: the server spawns the real CLI in a PTY (in the project folder) and streams it to **xterm.js** over a WebSocket.
+  - `switchboard/terminal/`: a PTY interface with a `ptyprocess` (macOS) and a `pywinpty` (Windows) implementation, chosen in `platform.py`,
+    plus `manager.py` (running terminals, a scrollback ring buffer per terminal, reader threads feeding asyncio).
+  - `switchboard/launch.py`: builds the commands (`claude --resume <id>`, `claude`, `codex resume <id>`, `codex`, and the fork variants)
+    and finds the programs: PATH, then known locations (ChatGPT.app bundle, Windows npm `.cmd` shims), then the
+    `SWITCHBOARD_CLAUDE_BIN` / `SWITCHBOARD_CODEX_BIN` overrides. No shell, and only these two programs can be started.
+  - API: `POST /api/terminals` (resume, new or fork), `GET /api/terminals`, `DELETE /api/terminals/{id}`, and a WebSocket at `/api/terminals/{id}/ws`.
+  - UI: Resume, Fork and New buttons, and a terminal dock with tabs, minimize and close. **xterm.js stored under `static/vendor/`** (MIT, license
+    included), with no CDN, to keep the no-outside-calls rule.
+- **Security (required):** a random per-launch token, needed for state-changing requests and the WebSocket; an **Origin check** on the WebSocket and POST
+  requests (browsers don't apply cross-site protections to WebSockets); the existing Host allowlist; and new sessions only in existing folders. Tests for each rejection.
+- Build order: (1) PTY, manager, secure WS, and Claude resume and new session on macOS; (2) Codex program finding and resume; (3) dock UX with
+  tabs, minimize, reattach and close confirmation; (4) Windows testing. Read-only history viewer afterwards.
+
+**Step 1 done (2026-12-07)**
+- Built as planned. 48 tests pass and ruff is clean. **Real end-to-end on macOS:** the live server launched real `claude` in a scratch folder, its
+  startup screen (folder-trust prompt) streamed over the WebSocket, and DELETE ended the process with nothing left behind.
+  No token and a foreign Origin were both rejected with 403, on POST and on the WebSocket.
+- `/api/tools` finds both CLIs on this Mac (Codex through the ChatGPT.app bundle).
+- **Found and fixed: the real server couldn't serve WebSockets.** Uvicorn needs the `websockets` package, which was missing. TestClient
+  bypasses uvicorn, so the unit tests couldn't catch it. *Lesson:* always do one live end-to-end run for anything that uses WebSockets.
+- **Found: shebangs can't contain paths with spaces** (the venv lives under "Multi Agent Dashboard"). Only the test fake CLI was affected; it now
+  uses `#!/usr/bin/env python3`. Relevant if we ever generate scripts.
+- **Known risk, accepted:** Python 3.12+ warns that `forkpty()` in a multi-threaded process may deadlock the child. ptyprocess does
+  this, as do Jupyter's terminals. The warning is filtered in pytest. If hangs ever show up when spawning, switch to `subprocess` with `pty.openpty()`.
+- New sessions: the terminal's `session_id` is filled in by matching the child pid against Claude's `sessions/<pid>.json` (the PTY execs
+  `claude` directly, so the pids match).
+- Windows: `pty_windows.py` is written but **untested**. `.cmd` shims run through `cmd /c`. The API terminal tests are skipped on Windows
+  until a Windows fake CLI exists.
+
+**Decisions**
+- Resuming a session that's **already open elsewhere is blocked**, and the user is offered **Fork** instead (`claude --resume <id> --fork-session` / `codex fork`).
+  *Why:* two processes writing to one session can corrupt its history.
+- Terminals **survive closing the tab**: closing it only detaches, and reopening reattaches with scrollback. Stopping the server ends them, and the sessions
+  can be resumed again. *Why:* so a running turn isn't lost by accident.
+- The read-only chat history viewer comes **after** the terminal. *Why:* resuming already replays the conversation, so ship the core first.
 
 ---
 

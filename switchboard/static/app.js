@@ -1,7 +1,12 @@
 "use strict";
 
+const TOKEN = document.querySelector('meta[name="switchboard-token"]').content;
+
 const state = {
   sessions: [],
+  terminals: new Map(), // terminal id -> { info, term, fit, ws, pane, tab }
+  activeTerminal: null,
+  tools: { claude: true, codex: true },
   tool: "all",
   status: "all",
   query: "",
@@ -12,14 +17,33 @@ const $ = (sel) => document.querySelector(sel);
 const STATUS_ORDER = { active: 0, idle: 1, closed: 2 };
 const TOOL_LABEL = { claude: "Claude", codex: "Codex" };
 
-// ---------- data ----------
+// ---------- server calls ----------
+
+async function api(method, url, body) {
+  const res = await fetch(url, {
+    method,
+    cache: "no-store",
+    headers: { "Content-Type": "application/json", "X-Switchboard-Token": TOKEN },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const detail = data.detail;
+    const err = new Error(typeof detail === "string" ? detail : detail?.message || `HTTP ${res.status}`);
+    err.status = res.status;
+    throw err;
+  }
+  return data;
+}
 
 async function load() {
   try {
-    const res = await fetch("/api/sessions", { cache: "no-store" });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const data = await res.json();
-    state.sessions = data.sessions;
+    const [sessions, terminals] = await Promise.all([
+      api("GET", "/api/sessions"),
+      api("GET", "/api/terminals"),
+    ]);
+    state.sessions = sessions.sessions;
+    syncTerminals(terminals);
     render();
   } catch (err) {
     $("#summary").textContent = `Could not load sessions (${err.message}). Is the server running?`;
@@ -29,10 +53,18 @@ async function load() {
 function listen() {
   const events = new EventSource("/api/events");
   events.addEventListener("changed", load);
-  // EventSource reconnects by itself if the server restarts.
 }
 
-// ---------- rendering ----------
+function notify(message, kind = "info") {
+  const el = $("#notice");
+  el.textContent = message;
+  el.className = `notice ${kind}`;
+  el.hidden = !message;
+  clearTimeout(notify.timer);
+  if (message) notify.timer = setTimeout(() => (el.hidden = true), 8000);
+}
+
+// ---------- session list ----------
 
 function matches(s) {
   if (state.tool !== "all" && s.tool !== state.tool) return false;
@@ -59,7 +91,6 @@ function groupByProject(sessions) {
     g.latest = Math.max(...g.sessions.map((s) => s.last_activity ?? 0));
     g.open = g.sessions.filter((s) => s.status !== "closed").length;
   }
-  // Projects with open sessions first, then most recently used.
   return [...groups.values()].sort((a, b) => (b.open > 0) - (a.open > 0) || b.latest - a.latest);
 }
 
@@ -68,10 +99,9 @@ function render() {
   const active = all.filter((s) => s.status === "active").length;
   const idle = all.filter((s) => s.status === "idle").length;
   const projects = new Set(all.map((s) => s.project_path)).size;
-  $("#summary").innerHTML = "";
-  $("#summary").append(
-    bold(all.length), ` sessions in `, bold(projects), ` projects · `,
-    bold(active), ` working · `, bold(idle), ` waiting`
+  $("#summary").replaceChildren(
+    bold(all.length), " sessions in ", bold(projects), " projects · ",
+    bold(active), " working · ", bold(idle), " waiting"
   );
 
   const container = $("#projects");
@@ -81,18 +111,33 @@ function render() {
 
   for (const g of groups) {
     const node = $("#project-tpl").content.firstElementChild.cloneNode(true);
-    const head = node.querySelector(".project-head");
+    const toggle = node.querySelector(".project-toggle");
     node.querySelector(".project-name").textContent = g.name;
     node.querySelector(".project-path").textContent = g.path;
     node.querySelector(".project-meta").textContent =
       `${g.sessions.length} session${g.sessions.length === 1 ? "" : "s"}` + (g.open ? ` · ${g.open} open` : "");
-    head.setAttribute("aria-expanded", String(!state.collapsed.has(g.path)));
-    head.addEventListener("click", () => toggleProject(g.path, head));
+    toggle.setAttribute("aria-expanded", String(!state.collapsed.has(g.path)));
+    node.classList.toggle("collapsed", state.collapsed.has(g.path));
+    toggle.addEventListener("click", () => toggleProject(g.path, node, toggle));
+
+    node.querySelectorAll("[data-new]").forEach((btn) => {
+      const tool = btn.dataset.new;
+      btn.disabled = !state.tools[tool];
+      if (!state.tools[tool]) btn.title = `${TOOL_LABEL[tool]} CLI not found on this machine`;
+      btn.addEventListener("click", () => startTerminal({ tool, mode: "new", project_path: g.path }));
+    });
 
     const list = node.querySelector(".sessions");
     for (const s of g.sessions) list.append(renderSession(s));
     container.append(node);
   }
+}
+
+function terminalForSession(s) {
+  for (const t of state.terminals.values()) {
+    if (t.info.tool === s.tool && t.info.session_id === s.session_id && !t.info.exited) return t;
+  }
+  return null;
 }
 
 function renderSession(s) {
@@ -127,8 +172,228 @@ function renderSession(s) {
   li.querySelector(".branch").textContent = s.git_branch && s.git_branch !== "HEAD" ? s.git_branch : "";
   li.querySelector(".sid").textContent = s.session_id;
   li.querySelector(".sid").title = "Session ID";
+
+  const action = li.querySelector(".action");
+  const mine = terminalForSession(s);
+  if (mine) {
+    action.textContent = "Show";
+    action.classList.add("primary");
+    action.addEventListener("click", () => focusTerminal(mine.info.id));
+  } else if (s.status === "closed") {
+    action.textContent = "Resume";
+    action.classList.add("primary");
+    action.disabled = !state.tools[s.tool];
+    action.addEventListener("click", () =>
+      startTerminal({ tool: s.tool, mode: "resume", session_id: s.session_id })
+    );
+  } else {
+    action.textContent = "Fork";
+    action.title = "Open in another terminal. Fork continues it as a new session, leaving the original untouched.";
+    action.disabled = !state.tools[s.tool];
+    action.addEventListener("click", () =>
+      startTerminal({ tool: s.tool, mode: "fork", session_id: s.session_id })
+    );
+  }
   return li;
 }
+
+// ---------- terminals ----------
+
+async function startTerminal(request) {
+  try {
+    const { terminal } = await api("POST", "/api/terminals", { rows: 30, cols: 100, ...request });
+    openTerminal(terminal);
+    focusTerminal(terminal.id);
+    notify("");
+    load();
+  } catch (err) {
+    notify(err.message, "error");
+  }
+}
+
+function syncTerminals(list) {
+  const seen = new Set();
+  for (const info of list) {
+    seen.add(info.id);
+    if (state.terminals.has(info.id)) {
+      const t = state.terminals.get(info.id);
+      t.info = { ...info, exited: t.info.exited || info.exited };
+      updateTab(t);
+    } else {
+      openTerminal(info); // e.g. after reloading the page: reattach
+    }
+  }
+  for (const id of [...state.terminals.keys()]) {
+    if (!seen.has(id)) disposeTerminal(id);
+  }
+  if (!state.activeTerminal && state.terminals.size) focusTerminal([...state.terminals.keys()][0]);
+}
+
+function terminalLabel(info) {
+  const session = state.sessions.find((s) => s.tool === info.tool && s.session_id === info.session_id);
+  const project = info.project_path.split(/[\\/]/).filter(Boolean).pop() || info.project_path;
+  const what = session ? session.title : info.mode === "new" ? "new session" : info.mode;
+  return `${TOOL_LABEL[info.tool]} · ${project} · ${what}`;
+}
+
+function openTerminal(info) {
+  if (state.terminals.has(info.id)) return state.terminals.get(info.id);
+
+  const pane = document.createElement("div");
+  pane.className = "pane";
+  pane.hidden = true;
+  $("#dock-body").append(pane);
+
+  const term = new Terminal({
+    cursorBlink: true,
+    fontSize: 13,
+    fontFamily: 'ui-monospace, "SF Mono", Menlo, Consolas, "Cascadia Mono", monospace',
+    scrollback: 5000,
+    theme: { background: "#0f1115", foreground: "#e6e8eb" },
+  });
+  const fit = new FitAddon.FitAddon();
+  term.loadAddon(fit);
+  term.open(pane);
+
+  const tab = document.createElement("div");
+  tab.className = "tab";
+  tab.setAttribute("role", "tab");
+  const label = document.createElement("button");
+  label.className = "tab-label";
+  label.addEventListener("click", () => focusTerminal(info.id));
+  const close = document.createElement("button");
+  close.className = "tab-close";
+  close.title = "End this terminal";
+  close.textContent = "×";
+  close.addEventListener("click", () => closeTerminal(info.id));
+  tab.append(label, close);
+  $("#tabs").append(tab);
+
+  const t = { info, term, fit, pane, tab, label, ws: null };
+  state.terminals.set(info.id, t);
+  updateTab(t);
+  connect(t);
+  $("#dock").hidden = false;
+  document.body.classList.add("has-dock");
+  return t;
+}
+
+function connect(t) {
+  const proto = location.protocol === "https:" ? "wss" : "ws";
+  const ws = new WebSocket(
+    `${proto}://${location.host}/api/terminals/${t.info.id}/ws?token=${encodeURIComponent(TOKEN)}`
+  );
+  ws.binaryType = "arraybuffer";
+  t.ws = ws;
+
+  ws.onopen = () => sendResize(t);
+  ws.onmessage = (ev) => {
+    if (typeof ev.data === "string") {
+      const msg = JSON.parse(ev.data);
+      if (msg.type === "exit") {
+        t.info.exited = true;
+        t.term.write(`\r\n\x1b[2m[process exited${msg.code != null ? ` with code ${msg.code}` : ""}]\x1b[0m\r\n`);
+        updateTab(t);
+        load();
+      }
+    } else {
+      t.term.write(new Uint8Array(ev.data));
+    }
+  };
+  ws.onclose = () => {
+    if (state.terminals.get(t.info.id) === t && !t.info.exited) {
+      t.term.write("\r\n\x1b[2m[disconnected from Switchboard]\x1b[0m\r\n");
+    }
+  };
+  t.term.onData((data) => {
+    if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "input", data }));
+  });
+}
+
+function sendResize(t) {
+  if (t.pane.hidden || $("#dock").classList.contains("minimized")) return;
+  try { t.fit.fit(); } catch { return; }
+  if (t.ws?.readyState === WebSocket.OPEN) {
+    t.ws.send(JSON.stringify({ type: "resize", rows: t.term.rows, cols: t.term.cols }));
+  }
+}
+
+function updateTab(t) {
+  t.label.textContent = terminalLabel(t.info);
+  t.label.title = `${t.info.project_path}${t.info.exited ? " (exited)" : ""}`;
+  t.tab.classList.toggle("exited", !!t.info.exited);
+  t.tab.classList.add(t.info.tool);
+}
+
+function focusTerminal(id) {
+  const target = state.terminals.get(id);
+  if (!target) return;
+  state.activeTerminal = id;
+  for (const [tid, t] of state.terminals) {
+    const on = tid === id;
+    t.pane.hidden = !on;
+    t.tab.classList.toggle("on", on);
+    t.tab.setAttribute("aria-selected", String(on));
+  }
+  setMinimized(false);
+  requestAnimationFrame(() => {
+    sendResize(target);
+    target.term.focus();
+  });
+}
+
+async function closeTerminal(id) {
+  const t = state.terminals.get(id);
+  if (!t) return;
+  if (!t.info.exited && !confirm("End this terminal? Any running turn will be stopped. The session can be resumed later.")) {
+    return;
+  }
+  try {
+    await api("DELETE", `/api/terminals/${id}`);
+  } catch (err) {
+    if (err.status !== 404) return notify(err.message, "error");
+  }
+  disposeTerminal(id);
+  load();
+}
+
+function disposeTerminal(id) {
+  const t = state.terminals.get(id);
+  if (!t) return;
+  state.terminals.delete(id);
+  t.ws?.close();
+  t.term.dispose();
+  t.pane.remove();
+  t.tab.remove();
+  if (state.activeTerminal === id) {
+    state.activeTerminal = null;
+    const next = [...state.terminals.keys()].pop();
+    if (next) focusTerminal(next);
+  }
+  if (!state.terminals.size) {
+    $("#dock").hidden = true;
+    document.body.classList.remove("has-dock");
+  }
+}
+
+function setMinimized(min) {
+  $("#dock").classList.toggle("minimized", min);
+  $("#dock-toggle").setAttribute("aria-expanded", String(!min));
+  $("#dock-toggle").title = min ? "Show terminals" : "Minimize terminals";
+  document.body.classList.toggle("dock-min", min);
+}
+
+$("#dock-toggle").addEventListener("click", () => {
+  const min = !$("#dock").classList.contains("minimized");
+  setMinimized(min);
+  if (!min && state.activeTerminal) focusTerminal(state.activeTerminal);
+});
+new ResizeObserver(() => {
+  const t = state.terminals.get(state.activeTerminal);
+  if (t) sendResize(t);
+}).observe($("#dock-body"));
+
+// ---------- helpers ----------
 
 function bold(value) {
   const b = document.createElement("b");
@@ -147,12 +412,11 @@ function relativeTime(epochSeconds) {
   return new Date(epochSeconds * 1000).toLocaleDateString();
 }
 
-// ---------- controls ----------
-
-function toggleProject(path, head) {
-  const collapsed = head.getAttribute("aria-expanded") === "true";
-  head.setAttribute("aria-expanded", String(!collapsed));
-  collapsed ? state.collapsed.add(path) : state.collapsed.delete(path);
+function toggleProject(path, node, toggle) {
+  const collapse = toggle.getAttribute("aria-expanded") === "true";
+  toggle.setAttribute("aria-expanded", String(!collapse));
+  node.classList.toggle("collapsed", collapse);
+  collapse ? state.collapsed.add(path) : state.collapsed.delete(path);
   try { localStorage.setItem("sb.collapsed", JSON.stringify([...state.collapsed])); } catch {}
 }
 
@@ -176,7 +440,8 @@ $("#search").addEventListener("input", (e) => {
 });
 wireSegmented("tool", "tool");
 wireSegmented("status", "status");
-setInterval(render, 30_000); // keep "x min ago" fresh
+setInterval(render, 30_000);
 
+api("GET", "/api/tools").then((tools) => { state.tools = tools; render(); }).catch(() => {});
 load();
 listen();

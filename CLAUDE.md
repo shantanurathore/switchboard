@@ -86,12 +86,21 @@ Use the project venv: `.venv/bin/...` on macOS, `.venv\Scripts\...` on Windows.
 - `switchboard/cache.py`: SQLite cache of parsed transcripts, keyed by path, size, mtime and parser version.
   **Bump `PARSER_KEY`** in a source module whenever its parser output changes.
 - `switchboard/store.py`: background refresh, triggered by file events and a 5-second poll. `version` goes up only on real changes.
-- `switchboard/watcher.py`: watchdog setup. `api.py`: FastAPI with `/api/sessions`, `/api/events` (SSE) and the static UI.
-- `switchboard/static/`: plain HTML, CSS and JS with no build step.
+- `switchboard/watcher.py`: watchdog setup.
+- `switchboard/api.py`: FastAPI with `/api/sessions`, `/api/events` (SSE), `/api/tools`, `/api/terminals` (+ WebSocket) and the UI.
+  **Security model is in its docstring.** Any endpoint that starts, stops or writes anything must use `require_auth` (token plus Origin),
+  and WebSockets check both by hand. `SecurityHeadersMiddleware` adds anti-framing headers. Don't weaken this (see `SECURITY.md`).
+- `switchboard/launch.py`: the *only* place commands are built. Only `claude` and `codex` are allowed, with no shell, and session ids validated as UUIDs.
+- `switchboard/terminal/`: the `Pty` interface, `pty_posix.py` (ptyprocess) and `pty_windows.py` (pywinpty), chosen via `platform.spawn_pty`.
+  `manager.py` holds the running terminals, the reader threads and the scrollback.
+- `switchboard/static/`: plain HTML, CSS and JS with no build step. `static/vendor/` has xterm.js 5.5.0 and addon-fit 0.10.0, copied
+  from npm after checking their integrity (MIT, licenses included). Don't load anything from a CDN.
 - `tests/`: synthetic fixtures only (`conftest.py` builders). Never commit real transcripts.
 
 ## Other docs
 More structure docs (e.g. `ARCHITECTURE.md`) may be added later. List each one here
 with a one-line description when it's created.
 - `progress.md`: session log, decisions, discoveries, open items
+- `SECURITY.md`: threat model, each attack and its defense, the security tests, and the rules for contributors. Update it with any security change.
+- `docs/OVERVIEW.md`: the idea, why there's no SDK (reads the tools' files, runs the real CLIs), the architecture and the design decisions.
 - `changes.md`: code change log linked to commits

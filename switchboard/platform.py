@@ -64,6 +64,52 @@ def pid_alive(pid: int | None) -> bool:
         return False
 
 
+def spawn_pty(argv: list[str], cwd: str, env: dict[str, str], rows: int, cols: int):
+    """Start `argv` in a new pseudo-terminal using this OS's backend."""
+    if sys.platform == "win32":
+        from .terminal.pty_windows import WindowsPty
+
+        return WindowsPty(argv, cwd, env, rows, cols)
+    from .terminal.pty_posix import PosixPty
+
+    return PosixPty(argv, cwd, env, rows, cols)
+
+
+def known_tool_locations(tool: str) -> list[Path]:
+    """Install locations to try when a CLI isn't on PATH (checked in order)."""
+    home = Path.home()
+    if sys.platform == "win32":
+        appdata = Path(os.environ.get("APPDATA") or home / "AppData" / "Roaming")
+        localappdata = Path(os.environ.get("LOCALAPPDATA") or home / "AppData" / "Local")
+        return {
+            "claude": [
+                home / ".local" / "bin" / "claude.exe",  # native installer
+                appdata / "npm" / "claude.cmd",  # npm global install
+            ],
+            "codex": [
+                appdata / "npm" / "codex.cmd",
+                localappdata / "Programs" / "codex" / "codex.exe",
+            ],
+        }.get(tool, [])
+    return {
+        "claude": [
+            home / ".local" / "bin" / "claude",
+            home / ".claude" / "local" / "claude",
+            Path("/opt/homebrew/bin/claude"),
+            Path("/usr/local/bin/claude"),
+        ],
+        "codex": [
+            # Codex bundled inside the ChatGPT desktop app (the only Codex on some Macs)
+            Path(
+                "/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex"
+            ),
+            home / ".local" / "bin" / "codex",
+            Path("/opt/homebrew/bin/codex"),
+            Path("/usr/local/bin/codex"),
+        ],
+    }.get(tool, [])
+
+
 def codex_client_cwds() -> set[str]:
     """Working folders of running Codex client processes (terminal UI / exec).
 

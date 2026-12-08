@@ -72,3 +72,18 @@ def test_api_lists_sessions_and_rejects_foreign_hosts(tmp_path):
     assert data["sessions"][0]["project_name"] == "p"
     assert client.get("/").status_code == 200
     assert client.get("/api/sessions", headers={"host": "evil.example"}).status_code == 400
+
+
+def test_every_response_forbids_framing(tmp_path):
+    """Clickjacking guard: no other site may embed the dashboard in an iframe."""
+    client = TestClient(create_app(_store(tmp_path), background=False))
+    for response in (
+        client.get("/"),
+        client.get("/app.js"),
+        client.get("/api/sessions"),
+        client.get("/api/sessions", headers={"host": "evil.example"}),  # rejected, still guarded
+    ):
+        assert response.headers["x-frame-options"] == "DENY"
+        assert "frame-ancestors 'none'" in response.headers["content-security-policy"]
+        assert response.headers["x-content-type-options"] == "nosniff"
+        assert "access-control-allow-origin" not in response.headers

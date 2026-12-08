@@ -56,6 +56,13 @@ class SessionStore:
                 "sessions": list(self._sessions),
             }
 
+    def find(self, tool: str, session_id: str) -> dict[str, Any] | None:
+        with self._lock:
+            return next(
+                (s for s in self._sessions if s["tool"] == tool and s["session_id"] == session_id),
+                None,
+            )
+
     def refresh(self) -> None:
         sessions = []
         try:
