@@ -14,7 +14,7 @@ the **discoveries**, and the **next steps**.
 - [x] Phase 2 step 1: PTY layer, manager, secure WebSocket, resume/fork/new, and a basic dock (see Session 3). Committed 2694852.
 - [ ] **User check of step 1 in a real browser:** resume a closed session, start a new one, switch tabs, minimize, reload the page (should reattach).
 - [x] Phase 2 step 2 / Layer 1A: Codex terminals, per-session Codex status, fork labels (Session 5). Committed 063e1b7.
-- [x] Layer 1B time shortcuts (Session 6).
+- [x] Layer 1B time shortcuts (Session 6). Committed 4908c1f; the user confirmed it works in their browser.
 - [ ] Layer 1C keyboard → 1D project context panel → 1E git/token info (plan in Session 4 reply; approved).
 - [ ] Phase 2 step 3: dock polish (resizable height, close confirmation built into the page instead of `confirm()`, keyboard shortcuts, tab labels for new sessions).
 - [ ] Find out which values Claude's `sessions/<pid>.json` `status` field takes besides `busy`. The code currently treats anything else as idle;

@@ -28,7 +28,7 @@ Entry format:
   - **Fix (found in a headless screenshot):** `.dock { display: flex }` overrode the `hidden` attribute, so an empty terminal panel covered half the page
     when no terminals were open. A global `[hidden] { display: none !important; }` rule fixes it. Also an empty favicon, to stop a 404 on every load.
 - **Why:** user's time-shortcut idea (Layer 1B). Spans fix the "last activity only" blind spot and feed the future daily log (Layer 3).
-- **Commit:** uncommitted
+- **Commit:** 4908c1f
 
 ### 2026-12-07: Phase 2 step 2 (1A), Codex terminals and per-session Codex status
 - **Files:** `switchboard/platform.py` (`codex_processes`, `CodexProcess`; replaces `codex_client_cwds`), `switchboard/sources/codex.py`
