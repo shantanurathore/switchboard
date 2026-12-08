@@ -89,6 +89,17 @@ def test_every_response_forbids_framing(tmp_path):
         assert "access-control-allow-origin" not in response.headers
 
 
+def test_page_files_are_revalidated_not_served_stale(tmp_path):
+    """Regression: a browser kept an old app.js after an update, so new buttons did nothing."""
+    client = TestClient(create_app(_store(tmp_path), background=False))
+    js = client.get("/app.js")
+    assert js.headers["cache-control"] == "no-cache"
+    assert "etag" in js.headers  # re-checks stay cheap: 304 when unchanged
+    again = client.get("/app.js", headers={"if-none-match": js.headers["etag"]})
+    assert again.status_code == 304
+    assert client.get("/").headers["cache-control"] == "no-store"  # page carries the token
+
+
 class _FakeProc:
     def __init__(self, pid, ppid, name, cmdline, cwd="/work/alpha"):
         self.info = {"pid": pid, "ppid": ppid, "name": name, "cmdline": cmdline, "create_time": 1.0}
@@ -112,3 +123,13 @@ def test_codex_processes_finds_clients_and_skips_wrappers(monkeypatch):
     monkeypatch.setattr(platform.psutil, "process_iter", lambda attrs: iter(procs))
     found = {p.pid: p.args for p in platform.codex_processes()}
     assert found == {10: ("resume", "abc"), 20: ("-m", "o3"), 40: ()}
+
+
+def test_activity_spans_split_on_long_pauses():
+    from switchboard.sources import SPAN_GAP_SECONDS, activity_spans
+
+    gap = SPAN_GAP_SECONDS
+    times = [101 + gap, 0, 100, 101 + 2 * gap]  # unsorted on purpose
+    # 100 -> 100+gap+1 is just over the gap: new span; a pause of exactly `gap` doesn't split
+    assert activity_spans(times) == [[0, 100], [101 + gap, 101 + 2 * gap]]
+    assert activity_spans([]) == []

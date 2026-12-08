@@ -32,6 +32,8 @@
 }
 
 * { box-sizing: border-box; }
+/* `hidden` must win over component display rules (e.g. .dock { display: flex }). */
+[hidden] { display: none !important; }
 body {
   margin: 0;
   padding: 0 clamp(16px, 4vw, 40px) 48px;
@@ -71,6 +73,10 @@ body {
 }
 .segmented button + button { border-left: 1px solid var(--border); }
 .segmented button.on { background: var(--accent); color: #fff; }
+
+.when-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; flex-basis: 100%; }
+.resume-all { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; }
+.resume-all .confirm { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
 
 .project {
   margin-top: 14px; background: var(--panel);

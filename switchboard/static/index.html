@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="switchboard-token" content="__SWITCHBOARD_TOKEN__">
   <title>Switchboard</title>
+  <link rel="icon" href="data:,">
   <link rel="stylesheet" href="vendor/xterm.css">
   <link rel="stylesheet" href="style.css">
 </head>
@@ -28,6 +29,24 @@
       <button data-status="all" class="on">Any status</button>
       <button data-status="open">Open</button>
       <button data-status="closed">Closed</button>
+    </div>
+    <div class="when-row">
+      <div class="segmented" role="group" aria-label="When">
+        <button data-range="all" class="on">Any time</button>
+        <button data-range="today">Today</button>
+        <button data-range="yesterday">Yesterday</button>
+        <button data-range="week">Last 7 days</button>
+        <button data-range="quiet" title="Projects with no open sessions and no activity for 14+ days">Gone quiet</button>
+      </div>
+      <button class="btn" id="sort" title="Change the order of projects and sessions"></button>
+      <span class="resume-all">
+        <button class="btn primary" id="resume-all" hidden></button>
+        <span class="confirm" id="resume-all-confirm" hidden>
+          <span id="resume-all-question"></span>
+          <button class="btn primary" id="resume-all-yes">Open</button>
+          <button class="btn" id="resume-all-no">Cancel</button>
+        </span>
+      </span>
     </div>
   </section>
 
@@ -82,6 +101,7 @@
 
   <script src="vendor/xterm.js"></script>
   <script src="vendor/addon-fit.js"></script>
+  <script src="timeview.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

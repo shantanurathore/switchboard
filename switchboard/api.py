@@ -50,6 +50,9 @@ SECURITY_HEADERS = {
     "X-Frame-Options": "DENY",
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "no-referrer",
+    # Not security: make browsers re-check page files on every load (cheap, thanks to ETags),
+    # so an updated Switchboard never runs a stale cached app.js against a newer page.
+    "Cache-Control": "no-cache",
 }
 
 

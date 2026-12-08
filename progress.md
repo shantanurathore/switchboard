@@ -10,11 +10,12 @@ the **discoveries**, and the **next steps**.
       `sessions/<pid>.json` behavior, and Codex client-process detection (`platform.codex_client_cwds`).
 - [ ] Verify Codex *idle* detection with a Codex terminal session left open (expected: a client process whose working folder is the project). Also check
       the ChatGPT desktop app and VS Code Codex sessions.
-- [ ] Add screenshots to the README. (License done: MIT, chosen by the user on 2026-12-06.)
+- [ ] Add screenshots to the README, **using demo data** (a fake `CLAUDE_CONFIG_DIR`/`CODEX_HOME`); real sessions contain personal/work text. Use `cdp.py` for the screenshots. (License done: MIT, chosen by the user on 2026-12-06.)
 - [x] Phase 2 step 1: PTY layer, manager, secure WebSocket, resume/fork/new, and a basic dock (see Session 3). Committed 2694852.
 - [ ] **User check of step 1 in a real browser:** resume a closed session, start a new one, switch tabs, minimize, reload the page (should reattach).
 - [x] Phase 2 step 2 / Layer 1A: Codex terminals, per-session Codex status, fork labels (Session 5). Committed 063e1b7.
-- [ ] Layer 1B time shortcuts → 1C keyboard → 1D project context panel → 1E git/token info (plan in Session 4 reply; approved).
+- [x] Layer 1B time shortcuts (Session 6).
+- [ ] Layer 1C keyboard → 1D project context panel → 1E git/token info (plan in Session 4 reply; approved).
 - [ ] Phase 2 step 3: dock polish (resizable height, close confirmation built into the page instead of `confirm()`, keyboard shortcuts, tab labels for new sessions).
 - [ ] Find out which values Claude's `sessions/<pid>.json` `status` field takes besides `busy`. The code currently treats anything else as idle;
       a "waiting for approval" value would be useful for Phase 3.
@@ -24,6 +25,29 @@ the **discoveries**, and the **next steps**.
 - [x] Frontend decided: plain HTML + JS.
 - [x] Push the scaffolding commits to GitHub: pushed over SSH (`03e7628..56aef85`), and `main` tracks `origin/main`.
 - [x] Phase 1: session log paths and formats on macOS (see Session 2). Real Codex session inspected.
+
+---
+
+## Session 6 (2026-12-08): Layer 1B, time shortcuts
+**Done:** When buttons, the sort toggle, Resume all, and activity spans (see changes.md). 64 tests pass and ruff is clean. Live check on real data: Today 1,
+Yesterday 4 (including a session also used today, so spans work), Last 7 days 4, Gone quiet 1 project. `timeview.js` is served, and the page has the controls.
+**User report: "Today/Yesterday do nothing".** Headless Chrome against the user's own server worked fine, so the cause was the user's **browser
+cache**: it kept the old `app.js` (static files had no Cache-Control) while loading the new page. Fixed with `Cache-Control: no-cache` everywhere.
+The user needs one hard refresh (Cmd+Shift+R) to drop the copy cached before the fix.
+**Also found via screenshot:** an empty terminal dock covered half the page when no terminals were open (CSS `display` beat `[hidden]`). Fixed.
+
+**Testing tool (new, worth reusing):** `scratchpad/cdp.py` drives headless Google Chrome over the DevTools protocol (the `websockets` package is
+already a dependency): it loads the page, prints console errors, runs JS (clicks), and takes screenshots. Use it for every UI change instead of
+asking the user to click through. The screenshots contain real session content: never commit them. README screenshots need **demo data** (a fake
+`CLAUDE_CONFIG_DIR`/`CODEX_HOME`), because the real list includes personal and work-related prompts.
+
+**Decisions**
+- Days are the browser's *local* calendar days. "Last 7 days" = today + the 6 days before. *Why:* matches how people think about "yesterday"; DST-safe.
+- Store activity spans (30-min gap) instead of only last activity. *Why:* correctness for Yesterday; reused by the Layer 3 daily log.
+- Gone quiet = the project has no open session and its newest activity is 14+ days old; the threshold is the `QUIET_DAYS` constant. *Why:* agreed in the plan.
+- Resume all only opens closed sessions (open ones need Fork, a deliberate choice), caps at 6, and confirms inline, not with `confirm()`.
+- The sort choice is remembered; the time filter isn't. *Why:* a remembered filter would hide sessions on the next visit with no obvious reason.
+- JS logic is tested through Node from pytest and skipped without Node. *Why:* no JS toolchain or build step, but the date maths deserves tests.
 
 ---
 

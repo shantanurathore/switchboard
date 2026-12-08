@@ -10,7 +10,17 @@ const state = {
   tool: "all",
   status: "all",
   query: "",
+  range: "all", // all | today | yesterday | week | quiet
+  sort: loadPref("sb.sort", "newest"), // newest | oldest
+  confirmResumeAll: false,
   collapsed: new Set(loadCollapsed()),
+};
+
+const RANGE_TEXT = {
+  today: "worked on today",
+  yesterday: "worked on yesterday",
+  week: "worked on in the last 7 days",
+  quiet: `in projects quiet for ${QUIET_DAYS}+ days`,
 };
 
 const $ = (sel) => document.querySelector(sel);
@@ -77,7 +87,8 @@ function matches(s) {
   return true;
 }
 
-function groupByProject(sessions) {
+function groupByProject(sessions, order = "newest") {
+  const dir = order === "oldest" ? -1 : 1;
   const groups = new Map();
   for (const s of sessions) {
     const key = s.project_path || "(unknown)";
@@ -86,12 +97,14 @@ function groupByProject(sessions) {
   }
   for (const g of groups.values()) {
     g.sessions.sort(
-      (a, b) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status] || (b.last_activity ?? 0) - (a.last_activity ?? 0)
+      (a, b) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status] || dir * ((b.last_activity ?? 0) - (a.last_activity ?? 0))
     );
     g.latest = Math.max(...g.sessions.map((s) => s.last_activity ?? 0));
     g.open = g.sessions.filter((s) => s.status !== "closed").length;
   }
-  return [...groups.values()].sort((a, b) => (b.open > 0) - (a.open > 0) || b.latest - a.latest);
+  const list = [...groups.values()];
+  if (order === "oldest") return list.sort((a, b) => a.latest - b.latest);
+  return list.sort((a, b) => (b.open > 0) - (a.open > 0) || b.latest - a.latest);
 }
 
 function render() {
@@ -104,10 +117,27 @@ function render() {
     bold(active), " working · ", bold(idle), " waiting"
   );
 
+  const now = Date.now();
+  const quiet = quietProjects(all, now);
+  const visible = all.filter((s) => matches(s) && inRange(s, state.range, now, quiet));
+  if (state.range !== "all") {
+    const projectCount = new Set(visible.map((s) => s.project_path)).size;
+    $("#summary").append(
+      " · showing ", bold(visible.length), ` ${RANGE_TEXT[state.range]} (`, bold(projectCount),
+      ` project${projectCount === 1 ? "" : "s"})`
+    );
+  }
+  $("#sort").textContent = state.sort === "oldest" ? "↑ Oldest first" : "↓ Newest first";
+  renderResumeAll(visible);
+
   const container = $("#projects");
   container.replaceChildren();
-  const groups = groupByProject(all.filter(matches));
+  const groups = groupByProject(visible, state.sort);
   $("#empty").hidden = groups.length > 0;
+  $("#empty").textContent =
+    state.range === "quiet" ? `No project has gone quiet: everything was touched in the last ${QUIET_DAYS} days.`
+    : state.range !== "all" ? `No sessions ${RANGE_TEXT[state.range]}.`
+    : "No sessions match.";
 
   for (const g of groups) {
     const node = $("#project-tpl").content.firstElementChild.cloneNode(true);
@@ -203,17 +233,61 @@ function renderSession(s) {
   return li;
 }
 
+// ---------- resume all ----------
+
+function resumeAllCandidates(visible) {
+  return resumeAllPlan(visible.filter((s) => state.tools[s.tool] && !terminalForSession(s)));
+}
+
+function renderResumeAll(visible) {
+  const plan = resumeAllCandidates(visible);
+  const show = state.range !== "all" && plan.open.length > 0;
+  if (!show) state.confirmResumeAll = false;
+  const n = plan.open.length;
+  const btn = $("#resume-all");
+  btn.hidden = !show || state.confirmResumeAll;
+  btn.textContent = `Resume all (${n})`;
+  btn.title = plan.skipped
+    ? `Opens the ${n} most recent closed sessions shown (${plan.skipped} more are not opened; the limit is ${RESUME_ALL_LIMIT}).`
+    : "Opens a terminal for each closed session shown. Open sessions are left alone.";
+  $("#resume-all-confirm").hidden = !show || !state.confirmResumeAll;
+  $("#resume-all-question").textContent =
+    `Open ${n} terminal${n === 1 ? "" : "s"}?` + (plan.skipped ? ` (${plan.skipped} older not included)` : "");
+}
+
+async function resumeAll() {
+  const now = Date.now();
+  const quiet = quietProjects(state.sessions, now);
+  const visible = state.sessions.filter((s) => matches(s) && inRange(s, state.range, now, quiet));
+  const plan = resumeAllCandidates(visible);
+  state.confirmResumeAll = false;
+  renderResumeAll(visible);
+  let opened = 0;
+  for (const s of plan.open) {
+    if (await startTerminal({ tool: s.tool, mode: "resume", session_id: s.session_id }, { quiet: true })) opened++;
+  }
+  const failed = plan.open.length - opened;
+  notify(
+    `Opened ${opened} session${opened === 1 ? "" : "s"}.` +
+      (failed ? ` ${failed} could not be opened (it may have been opened elsewhere meanwhile).` : "") +
+      (plan.skipped ? ` ${plan.skipped} older not opened (limit ${RESUME_ALL_LIMIT}).` : ""),
+    failed ? "error" : "info"
+  );
+}
+
 // ---------- terminals ----------
 
-async function startTerminal(request) {
+async function startTerminal(request, { quiet = false } = {}) {
   try {
     const { terminal } = await api("POST", "/api/terminals", { rows: 30, cols: 100, ...request });
     openTerminal(terminal);
     focusTerminal(terminal.id);
-    notify("");
+    if (!quiet) notify("");
     load();
+    return true;
   } catch (err) {
-    notify(err.message, "error");
+    if (!quiet) notify(err.message, "error");
+    return false;
   }
 }
 
@@ -429,6 +503,10 @@ function toggleProject(path, node, toggle) {
   try { localStorage.setItem("sb.collapsed", JSON.stringify([...state.collapsed])); } catch {}
 }
 
+function loadPref(key, fallback) {
+  try { return localStorage.getItem(key) || fallback; } catch { return fallback; }
+}
+
 function loadCollapsed() {
   try { return JSON.parse(localStorage.getItem("sb.collapsed") || "[]"); } catch { return []; }
 }
@@ -438,6 +516,7 @@ function wireSegmented(attr, key) {
     btn.addEventListener("click", () => {
       document.querySelectorAll(`[data-${attr}]`).forEach((b) => b.classList.toggle("on", b === btn));
       state[key] = btn.dataset[attr];
+      state.confirmResumeAll = false;
       render();
     });
   });
@@ -449,6 +528,15 @@ $("#search").addEventListener("input", (e) => {
 });
 wireSegmented("tool", "tool");
 wireSegmented("status", "status");
+wireSegmented("range", "range");
+$("#sort").addEventListener("click", () => {
+  state.sort = state.sort === "oldest" ? "newest" : "oldest";
+  try { localStorage.setItem("sb.sort", state.sort); } catch {}
+  render();
+});
+$("#resume-all").addEventListener("click", () => { state.confirmResumeAll = true; render(); });
+$("#resume-all-no").addEventListener("click", () => { state.confirmResumeAll = false; render(); });
+$("#resume-all-yes").addEventListener("click", resumeAll);
 setInterval(render, 30_000);
 
 api("GET", "/api/tools").then((tools) => { state.tools = tools; render(); }).catch(() => {});

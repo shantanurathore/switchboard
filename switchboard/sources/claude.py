@@ -18,11 +18,11 @@ from typing import Any
 from ..cache import ParseCache
 from ..models import MAX_MESSAGE_CHARS, MAX_TITLE_CHARS, Session, clip
 from ..platform import pid_alive
-from . import iter_jsonl, looks_like_noise, ms_to_s, parse_iso
+from . import activity_spans, iter_jsonl, looks_like_noise, ms_to_s, parse_iso
 
 log = logging.getLogger(__name__)
 
-PARSER_KEY = "claude-v1"
+PARSER_KEY = "claude-v2"
 
 
 def _text_of(content: Any) -> str:
@@ -49,7 +49,9 @@ def parse_transcript(path: Path) -> dict[str, Any]:
         "last_activity": None,
         "last_message": "",
         "last_message_role": None,
+        "activity": [],
     }
+    times: list[float] = []
     for entry in iter_jsonl(path):
         kind = entry.get("type")
         if kind == "ai-title" and entry.get("aiTitle"):
@@ -61,6 +63,7 @@ def parse_transcript(path: Path) -> dict[str, Any]:
         if ts is not None:
             s["started_at"] = s["started_at"] or ts
             s["last_activity"] = ts
+            times.append(ts)
         s["cwd"] = entry.get("cwd") or s["cwd"]
         s["git_branch"] = entry.get("gitBranch") or s["git_branch"]
 
@@ -72,6 +75,7 @@ def parse_transcript(path: Path) -> dict[str, Any]:
             s["first_prompt"] = clip(text, MAX_TITLE_CHARS)
         s["last_message"] = clip(text, MAX_MESSAGE_CHARS)
         s["last_message_role"] = kind
+    s["activity"] = activity_spans(times)
     return s
 
 
@@ -141,4 +145,5 @@ def _build(s: dict[str, Any], info: dict[str, Any] | None, transcript: Path | No
         git_branch=s.get("git_branch"),
         transcript_path=str(transcript) if transcript else None,
         pid=info.get("pid"),
+        activity=s.get("activity") or [],
     )

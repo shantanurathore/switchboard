@@ -12,6 +12,24 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+SPAN_GAP_SECONDS = 30 * 60  # a pause longer than this starts a new activity span
+MAX_SPANS = 200  # keep the most recent spans only
+
+
+def activity_spans(timestamps: list[float]) -> list[list[float]]:
+    """Collapse message times into [start, end] spans of continuous work.
+
+    Spans let the dashboard ask "was this session worked on yesterday?" even when it was
+    also used today, which a single last-activity time can't answer.
+    """
+    spans: list[list[float]] = []
+    for ts in sorted(timestamps):
+        if spans and ts - spans[-1][1] <= SPAN_GAP_SECONDS:
+            spans[-1][1] = ts
+        else:
+            spans.append([ts, ts])
+    return spans[-MAX_SPANS:]
+
 
 def iter_jsonl(path: Path) -> Iterator[dict[str, Any]]:
     """Yield JSON objects from a JSONL file, skipping blank, partial or invalid lines."""

@@ -32,11 +32,11 @@ from ..cache import ParseCache
 from ..launch import UUID_RE
 from ..models import MAX_MESSAGE_CHARS, MAX_TITLE_CHARS, Session, clip
 from ..platform import CodexProcess, normalize_path, pid_alive
-from . import iter_jsonl, looks_like_noise, ms_to_s, parse_iso
+from . import activity_spans, iter_jsonl, looks_like_noise, ms_to_s, parse_iso
 
 log = logging.getLogger(__name__)
 
-PARSER_KEY = "codex-v2"
+PARSER_KEY = "codex-v3"
 
 # Codex subcommands that don't open a session (servers, setup, utilities).
 NON_SESSION_COMMANDS = frozenset(
@@ -140,7 +140,9 @@ def parse_rollout(path: Path) -> dict[str, Any]:
         "last_activity": None,
         "forked_from": None,
         "message_count": 0,
+        "activity": [],
     }
+    times: list[float] = []
     for entry in iter_jsonl(path):
         payload = entry.get("payload")
         if not isinstance(payload, dict):
@@ -148,6 +150,7 @@ def parse_rollout(path: Path) -> dict[str, Any]:
         ts = parse_iso(entry.get("timestamp"))
         if ts is not None:
             s["last_activity"] = ts
+            times.append(ts)
         kind, sub = entry.get("type"), payload.get("type")
         if kind == "session_meta":
             s["forked_from"] = payload.get("forked_from_id") or None
@@ -167,6 +170,7 @@ def parse_rollout(path: Path) -> dict[str, Any]:
                 s["message_count"] += 1
                 s["last_message"] = clip(text, MAX_MESSAGE_CHARS)
                 s["last_message_role"] = role
+    s["activity"] = activity_spans(times)
     return s
 
 
@@ -303,6 +307,7 @@ def list_sessions(home: Path, cache: ParseCache, processes: list[CodexProcess]) 
                 transcript_path=str(rollout) if rollout else None,
                 pid=opened.get(t["id"]),
                 forked_from=summary.get("forked_from"),
+                activity=summary.get("activity") or [],
             )
         )
     return sessions

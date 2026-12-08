@@ -45,6 +45,7 @@ def test_parses_title_last_message_and_skips_noise(tmp_path, cache):
     assert s.git_branch == "main"
     # Last activity includes the tool-result entry; sidechain entries are ignored.
     assert s.last_activity == claude.parse_iso("2026-01-01T10:00:07Z")
+    assert len(s.activity) == 1 and s.activity[0][1] == s.last_activity
 
 
 def test_live_session_status(tmp_path, cache, live_pid):

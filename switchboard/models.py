@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from typing import Any, Literal
 
 ToolName = Literal["claude", "codex"]
@@ -32,6 +32,7 @@ class Session:
     transcript_path: str | None = None
     pid: int | None = None
     forked_from: str | None = None  # session id this one was forked from
+    activity: list[list[float]] = field(default_factory=list)  # [start, end] spans, epoch s
 
     @property
     def project_name(self) -> str:

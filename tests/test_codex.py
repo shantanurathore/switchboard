@@ -81,6 +81,8 @@ def test_closed_session_summary(tmp_path, cache):
     assert s.last_message_role == "assistant"
     assert s.project_name == "alpha"
     assert s.last_activity == codex.parse_iso("2026-01-01T10:00:10Z")
+    start, end = codex.parse_iso("2026-01-01T10:00:00Z"), codex.parse_iso("2026-01-01T10:00:10Z")
+    assert s.activity == [[start, end]]
 
 
 def test_skips_archived_and_subagent_threads(tmp_path, cache):

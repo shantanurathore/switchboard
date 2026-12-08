@@ -83,6 +83,8 @@ Use the project venv: `.venv/bin/...` on macOS, `.venv\Scripts\...` on Windows.
 - `switchboard/platform.py`: **all** OS-specific code (data folders, app-data folder, pid and process checks, `codex_processes()` listing; what Codex arguments *mean* is decided in `sources/codex.py`)
 - `switchboard/sources/claude.py`, `sources/codex.py`: read each tool's files and produce `models.Session` records.
   The format notes are in each module's docstring.
+- Sessions carry `activity`: [start, end] spans of work (a gap of 30+ min starts a new span; `sources.activity_spans`), so the dashboard can tell
+  which days a session was worked on, not only when it was last touched.
 - `switchboard/cache.py`: SQLite cache of parsed transcripts, keyed by path, size, mtime and parser version.
   **Bump `PARSER_KEY`** in a source module whenever its parser output changes.
 - `switchboard/store.py`: background refresh, triggered by file events and a 5-second poll. `version` goes up only on real changes.
@@ -93,7 +95,8 @@ Use the project venv: `.venv/bin/...` on macOS, `.venv\Scripts\...` on Windows.
 - `switchboard/launch.py`: the *only* place commands are built. Only `claude` and `codex` are allowed, with no shell, and session ids validated as UUIDs.
 - `switchboard/terminal/`: the `Pty` interface, `pty_posix.py` (ptyprocess) and `pty_windows.py` (pywinpty), chosen via `platform.spawn_pty`.
   `manager.py` holds the running terminals, the reader threads and the scrollback.
-- `switchboard/static/`: plain HTML, CSS and JS with no build step. `static/vendor/` has xterm.js 5.5.0 and addon-fit 0.10.0, copied
+- `switchboard/static/`: plain HTML, CSS and JS with no build step. `timeview.js` holds the pure date logic for the time shortcuts
+  (local-midnight windows, activity spans, gone quiet, Resume all plan), tested from `tests/test_timeview.py` through Node (skipped without Node). `static/vendor/` has xterm.js 5.5.0 and addon-fit 0.10.0, copied
   from npm after checking their integrity (MIT, licenses included). Don't load anything from a CDN.
 - `tests/`: synthetic fixtures only (`conftest.py` builders). Never commit real transcripts.
 

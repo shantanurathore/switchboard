@@ -23,6 +23,8 @@ waiting on you, and which are closed.
 - Title, last message, git branch and last activity time for each session
 - Updates live as sessions change (file watching plus server-sent events)
 - Search, plus filters by tool and status
+- Time shortcuts: **Today**, **Yesterday**, **Last 7 days**, and **Gone quiet** (projects untouched for 14+ days), plus a
+  Newest/Oldest sort. From any of them, **Resume all** opens up to 6 closed sessions at once, after asking first.
 - Works on **macOS and Windows**
 
 ## Privacy and safety
@@ -80,7 +82,7 @@ they don't recognize and are covered by tests that use made-up sample data.
 ## Development
 ```bash
 pip install -e ".[dev]"
-pytest
+pytest                         # tests for the browser time logic run if Node.js is installed
 ruff check . && ruff format --check .
 ```
 

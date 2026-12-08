@@ -13,6 +13,23 @@ Entry format:
 
 ---
 
+### 2026-12-08: Layer 1B, time shortcuts
+- **Files:** new `switchboard/static/timeview.js`, `tests/test_timeview.py`; `static/{index.html,app.js,style.css}`, `sources/__init__.py`
+  (`activity_spans`), `sources/claude.py` (claude-v2), `sources/codex.py` (codex-v3), `models.py` (`activity`), tests, `README.md`, `CLAUDE.md`.
+- **What:**
+  - **When** buttons: Any time / Today / Yesterday / Last 7 days / Gone quiet (no open session and nothing for 14+ days), using local calendar days.
+  - A Newest/Oldest sort toggle (remembered in localStorage). The summary line says what's being shown.
+  - **Resume all (N):** only in a time view, only closed sessions without a Switchboard terminal, newest first, at most 6, with an inline Open/Cancel confirmation.
+    It reports how many opened, failed or were skipped.
+  - Parsers now record **activity spans** per session, so a session worked on yesterday *and* today appears under both.
+  - Date logic lives in `timeview.js` (pure functions). 5 Node-run tests, including the 23-hour DST day; 1 span test; parser tests extended (64 total).
+  - **Fix (user report: Today/Yesterday did nothing):** the browser ran a stale cached `app.js` against the new page. Every response now sends
+    `Cache-Control: no-cache` (the page keeps `no-store`), so browsers re-check files cheaply via ETag (304). Regression test added.
+  - **Fix (found in a headless screenshot):** `.dock { display: flex }` overrode the `hidden` attribute, so an empty terminal panel covered half the page
+    when no terminals were open. A global `[hidden] { display: none !important; }` rule fixes it. Also an empty favicon, to stop a 404 on every load.
+- **Why:** user's time-shortcut idea (Layer 1B). Spans fix the "last activity only" blind spot and feed the future daily log (Layer 3).
+- **Commit:** uncommitted
+
 ### 2026-12-07: Phase 2 step 2 (1A), Codex terminals and per-session Codex status
 - **Files:** `switchboard/platform.py` (`codex_processes`, `CodexProcess`; replaces `codex_client_cwds`), `switchboard/sources/codex.py`
   (`read_client_args`, `_open_sessions`, fork fields, `PARSER_KEY` codex-v2), `switchboard/models.py` (`forked_from`), `switchboard/store.py`,
