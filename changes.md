@@ -30,7 +30,7 @@ Entry format:
     two lines (name, then count · cost · new buttons); the full path is the heading's tooltip.
 - **Why:** user asked for cost first (Codex too), and square panels side by side without full-width project rows. Chose tokens + "est." dollars (user picked it) because neither tool
   records money spent and subscription users don't pay API prices.
-- **Commit:** uncommitted
+- **Commit:** 29390ca
 
 ### 2026-12-08: Layer 1B, time shortcuts
 - **Files:** new `switchboard/static/timeview.js`, `tests/test_timeview.py`; `static/{index.html,app.js,style.css}`, `sources/__init__.py`

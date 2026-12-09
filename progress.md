@@ -15,7 +15,7 @@ the **discoveries**, and the **next steps**.
 - [ ] **User check of step 1 in a real browser:** resume a closed session, start a new one, switch tabs, minimize, reload the page (should reattach).
 - [x] Phase 2 step 2 / Layer 1A: Codex terminals, per-session Codex status, fork labels (Session 5). Committed 063e1b7.
 - [x] Layer 1B time shortcuts (Session 6). Committed 4908c1f; the user confirmed it works in their browser.
-- [x] Cost + tokens (the token half of 1E) and the card grid (Session 7). Uncommitted until the user asks.
+- [x] Cost + tokens (the token half of 1E) and the card grid (Session 7). Committed 29390ca.
 - [x] User check: cost figures (Claude + Codex) and the side-by-side panels work in their browser ("exactly what I wanted").
 - [ ] Layer 1C keyboard → 1D project context panel → rest of 1E (git status per project).
 - [ ] Keep `pricing.py` prices current (bump `PRICING_VERSION`). Add Codex model prices if the user wants them (only tokens today).
