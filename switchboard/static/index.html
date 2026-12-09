@@ -16,6 +16,7 @@
       <h1>Switchboard</h1>
     </div>
     <p class="summary" id="summary">Loading sessions…</p>
+    <p class="usage" id="usage" hidden></p>
   </header>
 
   <section class="controls" aria-label="Filters">
@@ -72,6 +73,7 @@
           <span class="project-path"></span>
         </button>
         <span class="project-meta"></span>
+        <span class="project-cost"></span>
         <span class="new-buttons">
           <button class="btn small new" data-new="claude" title="Start a new Claude Code session here">+ Claude</button>
           <button class="btn small new" data-new="codex" title="Start a new Codex session here">+ Codex</button>
@@ -83,18 +85,22 @@
 
   <template id="session-tpl">
     <li class="session">
-      <div class="row1">
+      <div class="card-top">
         <span class="status"></span>
         <span class="tool"></span>
-        <span class="title"></span>
-        <time class="when"></time>
-        <button class="btn small action"></button>
-      </div>
-      <p class="message"><span class="who"></span><span class="text"></span></p>
-      <div class="row3">
-        <span class="branch"></span>
         <span class="fork" hidden>fork</span>
+        <time class="when"></time>
+      </div>
+      <h3 class="title"></h3>
+      <p class="message"><span class="who"></span><span class="text"></span></p>
+      <div class="card-usage">
+        <span class="cost"></span>
+        <span class="tokens"></span>
+      </div>
+      <div class="card-foot">
+        <span class="branch"></span>
         <code class="sid"></code>
+        <button class="btn small action"></button>
       </div>
     </li>
   </template>
@@ -102,6 +108,7 @@
   <script src="vendor/xterm.js"></script>
   <script src="vendor/addon-fit.js"></script>
   <script src="timeview.js"></script>
+  <script src="costview.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

@@ -13,6 +13,25 @@ Entry format:
 
 ---
 
+### 2026-12-09: Cost per session/project, and session cards in a grid
+- **Files:** new `switchboard/pricing.py`, `switchboard/static/costview.js`, `tests/test_pricing.py`, `tests/test_costview.py`;
+  `models.py` (`tokens`, `cost_usd`, `cost_partial`, `limits`, `usage_fields`), `sources/claude.py` (claude-v3 + pricing version),
+  `sources/codex.py` (codex-v4), `static/{index.html,app.js,style.css}`, `tests/test_codex.py`, `README.md`, `CLAUDE.md`, `docs/OVERVIEW.md`.
+- **What:**
+  - Claude: tokens from `message.usage`, counted once per `message.id` (a reply is written as several entries; 150 of 190 ids repeated in a
+    real log), plus subagent transcripts. Cost = tokens × public API price by model (prefix match for dated ids), with 5m/1h cache-write
+    rates, fast mode 2x, and Haiku 5.5's >100K-prompt tier.
+  - Codex: each request priced from the *increase* in the running `token_count` total, with the model from `turn_context` and
+    OpenAI's official standard-tier prices (long-context >272K: 2x input, 1.5x output). A fork's total starts from its parent's, so the
+    baseline is (first total − first last-request usage): no double counting. Newest plan-usage snapshot kept too.
+  - UI: header line "$X est. API cost · N tokens · Codex plan: n% of 5h, n% of week"; cost per project head; cost and tokens on each card,
+    with a tooltip breakdown. "+" marks totals that leave out unpriced tokens. Cards sit in a grid inside each project panel, and
+    panels size to their cards (up to 4 across) and pack side by side, so single-session projects are one square panel. Project heads are
+    two lines (name, then count · cost · new buttons); the full path is the heading's tooltip.
+- **Why:** user asked for cost first (Codex too), and square panels side by side without full-width project rows. Chose tokens + "est." dollars (user picked it) because neither tool
+  records money spent and subscription users don't pay API prices.
+- **Commit:** uncommitted
+
 ### 2026-12-08: Layer 1B, time shortcuts
 - **Files:** new `switchboard/static/timeview.js`, `tests/test_timeview.py`; `static/{index.html,app.js,style.css}`, `sources/__init__.py`
   (`activity_spans`), `sources/claude.py` (claude-v2), `sources/codex.py` (codex-v3), `models.py` (`activity`), tests, `README.md`, `CLAUDE.md`.

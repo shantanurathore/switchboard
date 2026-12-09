@@ -116,6 +116,7 @@ function render() {
     bold(all.length), " sessions in ", bold(projects), " projects · ",
     bold(active), " working · ", bold(idle), " waiting"
   );
+  renderUsage(all);
 
   const now = Date.now();
   const quiet = quietProjects(all, now);
@@ -126,6 +127,12 @@ function render() {
       " · showing ", bold(visible.length), ` ${RANGE_TEXT[state.range]} (`, bold(projectCount),
       ` project${projectCount === 1 ? "" : "s"})`
     );
+    const shown = sumUsage(visible);
+    if (shown.cost != null) {
+      const span = bold(`${costText(shown.cost, shown.partial)} est.`);
+      span.title = "Lifetime cost of the sessions shown (not only the part within this time range).";
+      $("#summary").append(" · ", span);
+    }
   }
   $("#sort").textContent = state.sort === "oldest" ? "↑ Oldest first" : "↓ Newest first";
   renderResumeAll(visible);
@@ -144,10 +151,18 @@ function render() {
     const toggle = node.querySelector(".project-toggle");
     node.querySelector(".project-name").textContent = g.name;
     node.querySelector(".project-path").textContent = g.path;
-    node.querySelector(".project-meta").textContent =
+    toggle.title = g.path;
+    const usage = sumUsage(g.sessions);
+    const meta = node.querySelector(".project-meta");
+    meta.textContent =
       `${g.sessions.length} session${g.sessions.length === 1 ? "" : "s"}` + (g.open ? ` · ${g.open} open` : "");
+    const projectCost = node.querySelector(".project-cost");
+    projectCost.textContent = costText(usage.cost, usage.partial) || (usage.tokens ? `${fmtTokens(usage.tokens)} tok` : "");
+    projectCost.title = `${usage.tokens.toLocaleString("en-US")} tokens in these sessions` +
+      (usage.cost != null ? "\nEstimated at public API prices; on a subscription you don't pay this." : "");
     toggle.setAttribute("aria-expanded", String(!state.collapsed.has(g.path)));
     node.classList.toggle("collapsed", state.collapsed.has(g.path));
+    node.style.setProperty("--n", Math.min(g.sessions.length, 4));
     toggle.addEventListener("click", () => toggleProject(g.path, node, toggle));
 
     node.querySelectorAll("[data-new]").forEach((btn) => {
@@ -206,8 +221,18 @@ function renderSession(s) {
     fork.hidden = false;
     fork.title = `Forked from ${parent ? `"${parent.title}"` : s.forked_from}`;
   }
-  li.querySelector(".sid").textContent = s.session_id;
-  li.querySelector(".sid").title = "Session ID";
+  li.querySelector(".sid").textContent = s.session_id.slice(0, 8);
+  li.querySelector(".sid").title = `Session ID ${s.session_id}`;
+
+  const tokens = tokenTotal(s.tokens);
+  const usage = li.querySelector(".card-usage");
+  if (tokens) {
+    usage.title = usageTooltip(s);
+    li.querySelector(".cost").textContent = costText(s.cost_usd, s.cost_partial);
+    li.querySelector(".tokens").textContent = `${fmtTokens(tokens)} tokens`;
+  } else {
+    usage.hidden = true;
+  }
 
   const action = li.querySelector(".action");
   const mine = terminalForSession(s);
@@ -231,6 +256,33 @@ function renderSession(s) {
     );
   }
   return li;
+}
+
+// ---------- usage header ----------
+
+function renderUsage(all) {
+  const el = $("#usage");
+  const total = sumUsage(all);
+  const parts = [];
+  if (total.cost != null) {
+    const cost = bold(costText(total.cost, total.partial));
+    cost.className = "usage-cost";
+    parts.push(cost, " est. API cost");
+  }
+  if (total.tokens) parts.push(parts.length ? " · " : "", bold(fmtTokens(total.tokens)), " tokens");
+  const limits = latestLimits(all, Date.now());
+  if (limits.length) {
+    parts.push(" · Codex plan: ");
+    limits.forEach((w, i) => {
+      const b = bold(`${Math.round(w.percent)}%`);
+      if (w.resetsAt) b.title = `Resets ${new Date(w.resetsAt * 1000).toLocaleString()}`;
+      parts.push(i ? ", " : "", b, ` of ${w.label}`);
+    });
+  }
+  el.replaceChildren(...parts);
+  el.title = "Cost is tokens × public API prices: what this work would cost on the API. " +
+    "On a Claude or ChatGPT subscription you don't pay it. Codex models have no price here, so they count tokens only.";
+  el.hidden = parts.length === 0;
 }
 
 // ---------- resume all ----------

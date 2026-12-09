@@ -64,6 +64,9 @@ tested against synthetic samples.
 **Claude Code**
 - `~/.claude/projects/<encoded-folder>/<session-id>.jsonl`: one JSON object per line. User and assistant
   messages carry `cwd` (the project folder) and `gitBranch`. An `ai-title` entry holds the session title.
+- Assistant entries carry `message.usage` (token counts) and `message.model`. One API response is written as several
+  entries with the same `message.id`, so tokens are counted once per id. Subagent transcripts
+  (`<session-id>/subagents/*.jsonl`) add to their session's total.
 - `~/.claude/sessions/<pid>.json`: exists only while a session is running, and has a `status` field
   (`busy` → **active**, anything else → **idle**). No file, or a dead pid → **closed**.
 
@@ -76,6 +79,9 @@ tested against synthetic samples.
   terminal. Terminals are just clients of that daemon. So **active** = a turn is open and the daemon is alive;
   **idle** = a running `codex` process has that session open. That's read from its command line (`codex resume <id>`),
   or, for a new session or fork, it's the session Codex created in that folder after the process started. Anything else is **closed**.
+- `token_count` events in the rollout carry running token totals and the plan's usage limits (% used of the 5-hour
+  and weekly windows, with reset times). A fork's running total continues from its parent's, so each session counts
+  only the increase; each request is priced with the model named in the turn's `turn_context`.
 - Forks record their origin (`forked_from_id`), so the dashboard labels them. Codex writes a fork straight away, even before
   you type, so forks with no messages of their own are hidden.
 
@@ -109,6 +115,7 @@ tested against synthetic samples.
 | Module | Role |
 |---|---|
 | `sources/claude.py`, `sources/codex.py` | Turn each tool's files into one shared `Session` model (`models.py`). Format notes live in each module's docstring. |
+| `pricing.py` | Public API prices per Claude and OpenAI model, and the cost estimate (cache writes by TTL, fast mode, long-prompt tiers). No tool writes a dollar figure, so cost is tokens × price, shown as "est.". Models without a known price show tokens only. |
 | `cache.py` | SQLite cache of parsed transcripts, keyed by path + size + modified time + parser version, so reloads are instant (~60 ms for a full refresh). |
 | `store.py` | Holds the current session list in memory and refreshes it in the background. A version number tells the browser when something actually changed. |
 | `watcher.py` | `watchdog` file events on the tools' folders trigger a refresh (debounced 0.3 s). |
@@ -118,7 +125,7 @@ tested against synthetic samples.
 | `api.py` | HTTP + SSE + WebSocket, and the security model (see [SECURITY.md](../SECURITY.md)). |
 
 ### Frontend (no build step)
-Plain HTML, CSS and JavaScript. A session list grouped by project with search and tool and status filters,
+Plain HTML, CSS and JavaScript. Session cards (each showing its cost) in project panels that size to their cards and sit side by side, with search and tool and status filters,
 and a terminal dock at the bottom with tabs. It listens to the SSE stream and reloads the list only when the
 version changes. xterm.js and its fit addon are shipped in `static/vendor/` rather than loaded from a CDN.
 

@@ -17,6 +17,12 @@ Which session a running `codex` process has open comes from its command line
 (`resume <id>`), or, for `codex` / `codex fork <id>`, from the thread created in its folder
 after it started. `codex fork` writes the new thread at once, even before any prompt, with
 `forked_from_id` in its session_meta; forks with no messages of their own are hidden.
+`event_msg` `token_count` payloads carry running totals (`info.total_token_usage`, where
+`input_tokens` includes `cached_input_tokens`), the last request's usage (`last_token_usage`),
+and the plan's usage limits (`rate_limits`: `primary` ~5-hour and `secondary` weekly windows,
+each `used_percent` and `resets_at`). A fork's running total *continues from its parent's*, so
+a session's own usage is the increase in the total, starting from (first total - first last).
+`turn_context` payloads name the `model` used for the turn; cost is priced per request.
 """
 
 from __future__ import annotations
@@ -30,13 +36,14 @@ from typing import Any
 
 from ..cache import ParseCache
 from ..launch import UUID_RE
-from ..models import MAX_MESSAGE_CHARS, MAX_TITLE_CHARS, Session, clip
+from ..models import MAX_MESSAGE_CHARS, MAX_TITLE_CHARS, Session, clip, usage_fields
 from ..platform import CodexProcess, normalize_path, pid_alive
+from ..pricing import PRICING_VERSION, Usage
 from . import activity_spans, iter_jsonl, looks_like_noise, ms_to_s, parse_iso
 
 log = logging.getLogger(__name__)
 
-PARSER_KEY = "codex-v3"
+PARSER_KEY = f"codex-v5+{PRICING_VERSION}"
 
 # Codex subcommands that don't open a session (servers, setup, utilities).
 NON_SESSION_COMMANDS = frozenset(
@@ -141,8 +148,11 @@ def parse_rollout(path: Path) -> dict[str, Any]:
         "forked_from": None,
         "message_count": 0,
         "activity": [],
+        "usage": None,
+        "limits": None,
     }
     times: list[float] = []
+    meter = _TokenMeter()
     for entry in iter_jsonl(path):
         payload = entry.get("payload")
         if not isinstance(payload, dict):
@@ -161,6 +171,12 @@ def parse_rollout(path: Path) -> dict[str, Any]:
             if payload.get("last_agent_message"):
                 s["last_message"] = clip(payload["last_agent_message"], MAX_MESSAGE_CHARS)
                 s["last_message_role"] = "assistant"
+        elif kind == "turn_context":
+            meter.model = payload.get("model") or meter.model
+        elif kind == "event_msg" and sub == "token_count":
+            meter.read(payload)
+            limits = _read_limits(payload, ts)
+            s["limits"] = limits or s["limits"]
         elif kind == "response_item" and sub == "message":
             role = payload.get("role")
             if role not in ("user", "assistant"):
@@ -171,7 +187,67 @@ def parse_rollout(path: Path) -> dict[str, Any]:
                 s["last_message"] = clip(text, MAX_MESSAGE_CHARS)
                 s["last_message_role"] = role
     s["activity"] = activity_spans(times)
+    s["usage"] = meter.usage.as_dict()
     return s
+
+
+def _num(value: Any) -> int:
+    return value if isinstance(value, int) and value > 0 else 0
+
+
+_TOTAL_FIELDS = ("input_tokens", "cached_input_tokens", "cache_write_input_tokens", "output_tokens")
+
+
+class _TokenMeter:
+    """Prices each request from the increase in Codex's running token total."""
+
+    def __init__(self) -> None:
+        self.model: str | None = None
+        self.usage = Usage()
+        self._prev: tuple[int, ...] | None = None
+
+    def read(self, payload: dict[str, Any]) -> None:
+        info = payload.get("info")
+        if not isinstance(info, dict) or not isinstance(info.get("total_token_usage"), dict):
+            return
+        total = tuple(_num(info["total_token_usage"].get(f)) for f in _TOTAL_FIELDS)
+        last = (
+            info.get("last_token_usage") if isinstance(info.get("last_token_usage"), dict) else {}
+        )
+        last_t = tuple(_num(last.get(f)) for f in _TOTAL_FIELDS)
+        prev = self._prev
+        if prev is None or any(t < p for t, p in zip(total, prev, strict=True)):
+            # First event (a fork starts from its parent's total) or the total went down.
+            prev = tuple(max(t - x, 0) for t, x in zip(total, last_t, strict=True))
+        self._prev = total
+        inp, cached, write, out = (t - p for t, p in zip(total, prev, strict=True))
+        if inp == cached == write == out == 0:
+            return  # repeated event
+        self.usage.add_openai(
+            self.model,
+            {
+                "input": max(inp - cached - write, 0),
+                "cache_read": cached,
+                "cache_write": write,
+                "output": out,
+            },
+        )
+
+
+def _read_limits(payload: dict[str, Any], ts: float | None) -> dict[str, Any] | None:
+    limits = payload.get("rate_limits")
+    if not isinstance(limits, dict) or ts is None:
+        return None
+    windows = {}
+    for name in ("primary", "secondary"):
+        w = limits.get(name)
+        if isinstance(w, dict) and isinstance(w.get("used_percent"), (int, float)):
+            windows[name] = {
+                "used_percent": w["used_percent"],
+                "window_minutes": w.get("window_minutes"),
+                "resets_at": w.get("resets_at"),
+            }
+    return {"at": ts, **windows} if windows else None
 
 
 def read_client_args(
@@ -308,6 +384,8 @@ def list_sessions(home: Path, cache: ParseCache, processes: list[CodexProcess]) 
                 pid=opened.get(t["id"]),
                 forked_from=summary.get("forked_from"),
                 activity=summary.get("activity") or [],
+                limits=summary.get("limits"),
+                **usage_fields(summary.get("usage")),
             )
         )
     return sessions

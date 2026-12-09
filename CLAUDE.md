@@ -85,6 +85,9 @@ Use the project venv: `.venv/bin/...` on macOS, `.venv\Scripts\...` on Windows.
   The format notes are in each module's docstring.
 - Sessions carry `activity`: [start, end] spans of work (a gap of 30+ min starts a new span; `sources.activity_spans`), so the dashboard can tell
   which days a session was worked on, not only when it was last touched.
+- `switchboard/pricing.py`: Claude and OpenAI API price tables and the cost estimate. **Bump `PRICING_VERSION`** when prices change (it's part of Claude's
+  `PARSER_KEY`, so cached transcripts are re-costed). Sessions carry `tokens`, `cost_usd` (None = no known price) and `cost_partial`;
+  Codex sessions also carry `limits` (plan usage snapshot).
 - `switchboard/cache.py`: SQLite cache of parsed transcripts, keyed by path, size, mtime and parser version.
   **Bump `PARSER_KEY`** in a source module whenever its parser output changes.
 - `switchboard/store.py`: background refresh, triggered by file events and a 5-second poll. `version` goes up only on real changes.
@@ -96,7 +99,8 @@ Use the project venv: `.venv/bin/...` on macOS, `.venv\Scripts\...` on Windows.
 - `switchboard/terminal/`: the `Pty` interface, `pty_posix.py` (ptyprocess) and `pty_windows.py` (pywinpty), chosen via `platform.spawn_pty`.
   `manager.py` holds the running terminals, the reader threads and the scrollback.
 - `switchboard/static/`: plain HTML, CSS and JS with no build step. `timeview.js` holds the pure date logic for the time shortcuts
-  (local-midnight windows, activity spans, gone quiet, Resume all plan), tested from `tests/test_timeview.py` through Node (skipped without Node). `static/vendor/` has xterm.js 5.5.0 and addon-fit 0.10.0, copied
+  (local-midnight windows, activity spans, gone quiet, Resume all plan), tested from `tests/test_timeview.py` through Node (skipped without Node). `costview.js` likewise holds the cost/token formatting and
+  totals (`tests/test_costview.py`). `static/vendor/` has xterm.js 5.5.0 and addon-fit 0.10.0, copied
   from npm after checking their integrity (MIT, licenses included). Don't load anything from a CDN.
 - `tests/`: synthetic fixtures only (`conftest.py` builders). Never commit real transcripts.
 

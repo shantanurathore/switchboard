@@ -2,10 +2,14 @@
 
 Layout (Claude Code 2.1.x):
   <home>/projects/<encoded-cwd>/<sessionId>.jsonl   transcript, one JSON entry per line
-  <home>/projects/<encoded-cwd>/<sessionId>/subagents/  subagent transcripts (not listed)
+  <home>/projects/<encoded-cwd>/<sessionId>/subagents/  subagent transcripts (not listed as
+                                                      sessions; their tokens count toward it)
   <home>/sessions/<pid>.json                          exists while a session's process runs;
                                                       has sessionId, cwd, status ("busy", ...)
 The folder name is a lossy encoding of the path, so the real path comes from `cwd` entries.
+Assistant entries carry `message.usage` (tokens) and `message.model`. One API response is
+written as several entries (one per content block) that repeat the same `message.id` and
+usage, so usage is counted once per id.
 """
 
 from __future__ import annotations
@@ -16,13 +20,14 @@ from pathlib import Path
 from typing import Any
 
 from ..cache import ParseCache
-from ..models import MAX_MESSAGE_CHARS, MAX_TITLE_CHARS, Session, clip
+from ..models import MAX_MESSAGE_CHARS, MAX_TITLE_CHARS, Session, clip, usage_fields
 from ..platform import pid_alive
+from ..pricing import PRICING_VERSION, Usage
 from . import activity_spans, iter_jsonl, looks_like_noise, ms_to_s, parse_iso
 
 log = logging.getLogger(__name__)
 
-PARSER_KEY = "claude-v2"
+PARSER_KEY = f"claude-v3+{PRICING_VERSION}"
 
 
 def _text_of(content: Any) -> str:
@@ -35,6 +40,31 @@ def _text_of(content: Any) -> str:
             if isinstance(block, dict) and block.get("type") == "text" and block.get("text")
         )
     return ""
+
+
+def _collect_usage(entry: dict[str, Any], usages: dict[str, tuple[Any, dict[str, Any]]]) -> None:
+    message = entry.get("message")
+    if entry.get("type") != "assistant" or not isinstance(message, dict):
+        return
+    usage = message.get("usage")
+    if isinstance(usage, dict):
+        key = message.get("id") or f"line-{len(usages)}"
+        usages[key] = (message.get("model"), usage)  # repeats of one response: last wins
+
+
+def _total(usages: dict[str, tuple[Any, dict[str, Any]]]) -> dict[str, Any]:
+    total = Usage()
+    for model, usage in usages.values():
+        total.add_claude(model, usage)
+    return total.as_dict()
+
+
+def parse_usage(path: Path) -> dict[str, Any]:
+    """Token and cost totals of a transcript (used for subagent transcripts)."""
+    usages: dict[str, tuple[Any, dict[str, Any]]] = {}
+    for entry in iter_jsonl(path):
+        _collect_usage(entry, usages)
+    return _total(usages)
 
 
 def parse_transcript(path: Path) -> dict[str, Any]:
@@ -52,7 +82,9 @@ def parse_transcript(path: Path) -> dict[str, Any]:
         "activity": [],
     }
     times: list[float] = []
+    usages: dict[str, tuple[Any, dict[str, Any]]] = {}
     for entry in iter_jsonl(path):
+        _collect_usage(entry, usages)
         kind = entry.get("type")
         if kind == "ai-title" and entry.get("aiTitle"):
             s["title"] = entry["aiTitle"]
@@ -76,6 +108,7 @@ def parse_transcript(path: Path) -> dict[str, Any]:
         s["last_message"] = clip(text, MAX_MESSAGE_CHARS)
         s["last_message_role"] = kind
     s["activity"] = activity_spans(times)
+    s["usage"] = _total(usages)
     return s
 
 
@@ -112,6 +145,7 @@ def list_sessions(home: Path, cache: ParseCache) -> list[Session]:
             info = live.get(s["session_id"])
             if info is None and not s["last_message"]:
                 continue  # empty, closed session: nothing worth showing
+            s = {**s, "usage": _with_subagents(s.get("usage") or {}, transcript, cache)}
             sessions[s["session_id"]] = _build(s, info, transcript)
 
     # A live session may not have written its transcript yet.
@@ -119,6 +153,20 @@ def list_sessions(home: Path, cache: ParseCache) -> list[Session]:
         if session_id not in sessions:
             sessions[session_id] = _build({"session_id": session_id}, info, None)
     return list(sessions.values())
+
+
+def _with_subagents(usage: dict[str, Any], transcript: Path, cache: ParseCache) -> dict[str, Any]:
+    subagents = transcript.with_suffix("") / "subagents"
+    if not subagents.is_dir():
+        return usage
+    total = Usage()
+    total.merge(usage)
+    for f in subagents.glob("*.jsonl"):
+        try:
+            total.merge(cache.get_or_parse(f, parse_usage, PARSER_KEY + "-usage"))
+        except OSError as exc:
+            log.warning("Could not read %s: %s", f, exc)
+    return total.as_dict()
 
 
 def _build(s: dict[str, Any], info: dict[str, Any] | None, transcript: Path | None) -> Session:
@@ -146,4 +194,5 @@ def _build(s: dict[str, Any], info: dict[str, Any] | None, transcript: Path | No
         transcript_path=str(transcript) if transcript else None,
         pid=info.get("pid"),
         activity=s.get("activity") or [],
+        **usage_fields(s.get("usage")),
     )

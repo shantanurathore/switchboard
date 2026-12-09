@@ -15,7 +15,10 @@ the **discoveries**, and the **next steps**.
 - [ ] **User check of step 1 in a real browser:** resume a closed session, start a new one, switch tabs, minimize, reload the page (should reattach).
 - [x] Phase 2 step 2 / Layer 1A: Codex terminals, per-session Codex status, fork labels (Session 5). Committed 063e1b7.
 - [x] Layer 1B time shortcuts (Session 6). Committed 4908c1f; the user confirmed it works in their browser.
-- [ ] Layer 1C keyboard → 1D project context panel → 1E git/token info (plan in Session 4 reply; approved).
+- [x] Cost + tokens (the token half of 1E) and the card grid (Session 7). Uncommitted until the user asks.
+- [x] User check: cost figures (Claude + Codex) and the side-by-side panels work in their browser ("exactly what I wanted").
+- [ ] Layer 1C keyboard → 1D project context panel → rest of 1E (git status per project).
+- [ ] Keep `pricing.py` prices current (bump `PRICING_VERSION`). Add Codex model prices if the user wants them (only tokens today).
 - [ ] Phase 2 step 3: dock polish (resizable height, close confirmation built into the page instead of `confirm()`, keyboard shortcuts, tab labels for new sessions).
 - [ ] Find out which values Claude's `sessions/<pid>.json` `status` field takes besides `busy`. The code currently treats anything else as idle;
       a "waiting for approval" value would be useful for Phase 3.
@@ -25,6 +28,24 @@ the **discoveries**, and the **next steps**.
 - [x] Frontend decided: plain HTML + JS.
 - [x] Push the scaffolding commits to GitHub: pushed over SSH (`03e7628..56aef85`), and `main` tracks `origin/main`.
 - [x] Phase 1: session log paths and formats on macOS (see Session 2). Real Codex session inspected.
+
+---
+
+## Session 7 (2026-12-09): Cost first, and cards in a grid
+**Asked:** see cost before anything else; squarish cards side by side instead of full-width rows.
+**Decisions:**
+- Tokens + an "est." API-equivalent dollar figure (user's choice). *Why:* neither tool writes a dollar amount, and on a subscription the
+  API price isn't what you pay, so it's labelled an estimate everywhere and explained in tooltips.
+- Prices live in `pricing.py`: Anthropic list prices (bundled API reference) and OpenAI's official pricing page
+  (developers.openai.com/api/docs/pricing), both 2026-12-09. Third-party sites agreed for gpt-6.2-sol, but the official page is the source.
+- Codex plan usage (% of 5h/weekly limits) shown in the header. *Why:* for subscription users it's the real "cost", and Codex logs it.
+- Layout v2 (user feedback: project rows wasted space; they rarely run several sessions per project): project panels size to their cards
+  and pack side by side, so single-session projects are one square panel; grouping and the +Claude/+Codex buttons stay. A flat
+  no-grouping view is possible later if wanted.
+**Discoveries:** Claude writes each reply as several entries with the same `message.id` and identical usage → dedupe by id. Subagent
+transcripts carry their own usage (model ids can be dated, e.g. `claude-haiku-4-5-20251001`). Codex `token_count` totals are running sums;
+`input_tokens` includes `cached_input_tokens`. **A fork's running total continues from its parent's** (fork's first total 58K, its own first request 20K, parent's total 38K), so count deltas. Real data: this project's main session ≈ $17 at API prices, almost all cache reads.
+**Verified:** 77 tests pass, ruff clean, headless-Chrome screenshot on real data (cards, header totals, per-project cost, no console errors).
 
 ---
 

@@ -18,7 +18,10 @@ waiting on you, and which are closed.
 - Closing the browser tab doesn't kill anything: reopen the page and you're reattached, with recent output
 
 **See every session (Phase 1)**
-- Lists Claude Code and Codex sessions grouped by project folder
+- Lists Claude Code and Codex sessions as cards in compact project panels that sit side by side
+- **Cost at a glance:** token counts and an estimated API-equivalent cost per session, per project and in total
+  (Claude and Codex models; Claude subagents included), plus your Codex plan usage (% of the 5-hour and weekly limits). On a
+  subscription you don't pay the estimate; it shows what the same work would cost on the API.
 - Live status for each session: **active** (working), **idle** (open, waiting on you), **closed**
 - Title, last message, git branch and last activity time for each session
 - Updates live as sessions change (file watching plus server-sent events)

@@ -1,3 +1,7 @@
+import json
+from pathlib import Path
+
+import pytest
 from conftest import dead_pid, make_codex_daemon, make_codex_db, write_jsonl
 
 from switchboard.platform import CodexProcess, normalize_path
@@ -267,3 +271,75 @@ def test_picks_newest_state_db(tmp_path):
 
 def test_no_database_is_empty(tmp_path, cache):
     assert codex.list_sessions(tmp_path, cache, []) == []
+
+
+def _token_count(ts, total, last, used=1.0):
+    def usage(t):
+        inp, cached, out = t
+        return {"input_tokens": inp, "cached_input_tokens": cached, "output_tokens": out}
+
+    return {
+        "type": "event_msg",
+        "timestamp": ts,
+        "payload": {
+            "type": "token_count",
+            "info": {"total_token_usage": usage(total), "last_token_usage": usage(last)},
+            "rate_limits": {
+                "primary": {"used_percent": used, "window_minutes": 300, "resets_at": 99},
+                "secondary": None,
+            },
+        },
+    }
+
+
+def _append(rollout, entries):
+    with Path(rollout).open("a", encoding="utf-8") as f:
+        for e in entries:
+            f.write(json.dumps(e) + "\n")
+
+
+MODEL = {
+    "type": "turn_context",
+    "timestamp": "2026-01-01T10:00:04Z",
+    "payload": {"model": "gpt-6.2-sol"},
+}
+
+
+def test_tokens_cost_and_plan_limits_from_token_count_events(tmp_path, cache):
+    home = tmp_path / ".codex"
+    thread = _thread(home, "t1")
+    _append(
+        thread["rollout_path"],
+        [
+            MODEL,
+            _token_count("2026-01-01T10:00:05Z", (100, 40, 10), (100, 40, 10)),
+            {"type": "event_msg", "payload": {"type": "token_count", "info": None}},
+            _token_count("2026-01-01T10:00:06Z", (100, 40, 10), (100, 40, 10)),  # repeat
+            _token_count("2026-01-01T10:00:07Z", (300, 200, 30), (200, 160, 20), used=2.5),
+        ],
+    )
+    make_codex_db(home, [thread])
+    [s] = codex.list_sessions(home, cache, processes=[])
+    assert s.tokens == {"input": 100, "output": 30, "cache_write": 0, "cache_read": 200}
+    # gpt-6.2-sol: $2 input, $0.10 cached, $10 output per million
+    assert s.cost_usd == pytest.approx((100 * 2 + 200 * 0.10 + 30 * 10) / 1e6)
+    assert s.cost_partial is False
+    assert s.limits == {
+        "at": codex.parse_iso("2026-01-01T10:00:07Z"),
+        "primary": {"used_percent": 2.5, "window_minutes": 300, "resets_at": 99},
+    }
+
+
+def test_fork_does_not_count_its_parents_tokens_and_unknown_models_are_unpriced(tmp_path, cache):
+    home = tmp_path / ".codex"
+    thread = _thread(home, "t1")
+    unknown = {**MODEL, "payload": {"model": "some-future-model"}}
+    # The fork's first total includes the parent's 1000 input tokens; only 100 are its own.
+    _append(
+        thread["rollout_path"],
+        [unknown, _token_count("2026-01-01T10:00:05Z", (1100, 0, 5), (100, 0, 5))],
+    )
+    make_codex_db(home, [thread])
+    [s] = codex.list_sessions(home, cache, processes=[])
+    assert s.tokens["input"] == 100
+    assert s.cost_usd is None
