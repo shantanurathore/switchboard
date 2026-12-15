@@ -21,7 +21,7 @@ the **discoveries**, and the **next steps**.
 - [x] Layer 1D project notes panel (Session 8). Committed 0cc8b64.
 - [x] **Windows:** the user cloned the repo on the Windows laptop and it runs (2026-12-14). They'll fix the minor issues there.
 - [x] Open-folder button (📁) per project (Session 9). Committed 0cc8b64.
-- [x] Briefing view, v1 without AI (Session 10). Uncommitted.
+- [x] Briefing view, v1 without AI (Session 10). Committed 70a77cd.
 - [x] User check of the Briefing in their browser: "working great" (2026-12-14).
 - [ ] On Windows: confirm the Briefing's git calls don't flash console windows, and that 📁 opens Explorer.
 - [ ] Later: optional "✨ Summarize" button (`claude -p`, small model, cached by progress.md mtime), only if the plain briefing isn't enough.

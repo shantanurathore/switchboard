@@ -24,7 +24,7 @@ Entry format:
   this view. Refreshes every 15 s while visible plus on every session change. Session card action refactored into `wireSessionAction`.
 - **Why:** user's "I'm the manager, the agents report to me" idea: see where every project stopped without asking a chatbot. First
   version without AI (user's choice): instant, free, nothing leaves the machine.
-- **Commit:** uncommitted
+- **Commit:** 70a77cd
 
 ---
 
