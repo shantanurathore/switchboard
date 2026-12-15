@@ -159,6 +159,7 @@ browser on evil.example ──► 127.0.0.1:8765
 | `GET /` (page, contains the token) | ✅ | — | (protected by same-origin policy + framing headers) |
 | `GET /api/sessions`, `/api/events`, `/api/tools`, `/api/terminals`, `/api/context` | ✅ | — | read-only; other origins can't read replies (no CORS) |
 | `GET /api/context/file` (a project's notes) | ✅ | ✅ | ✅ |
+| `GET /api/briefing` (progress.md summaries + git state of known projects) | ✅ | ✅ | ✅ |
 | `POST /api/open-folder` (show a project folder in Finder/Explorer; known session folders only) | ✅ | ✅ | ✅ |
 | `POST /api/terminals` | ✅ | ✅ | ✅ |
 | `DELETE /api/terminals/{id}` | ✅ | ✅ | ✅ |

@@ -19,7 +19,12 @@
     <p class="usage" id="usage" hidden></p>
   </header>
 
-  <section class="controls" aria-label="Filters">
+  <nav class="views segmented" role="tablist" aria-label="View">
+    <button data-view="briefing" role="tab" class="on" title="Where each project left off, and what's waiting on you">Briefing</button>
+    <button data-view="sessions" role="tab" title="Every session, grouped by project">Sessions</button>
+  </nav>
+
+  <section class="controls" id="controls" aria-label="Filters" hidden>
     <input id="search" type="search" placeholder="Search project, title or message…" autocomplete="off">
     <div class="segmented" role="group" aria-label="Tool">
       <button data-tool="all" class="on">All</button>
@@ -53,7 +58,8 @@
 
   <p class="notice" id="notice" role="status" hidden></p>
 
-  <main id="projects" aria-live="polite"></main>
+  <main id="briefing" class="briefing" aria-live="polite"></main>
+  <main id="projects" aria-live="polite" hidden></main>
   <p class="empty" id="empty" hidden>No sessions match.</p>
 
   <section class="dock" id="dock" hidden aria-label="Terminals">
@@ -76,6 +82,28 @@
     <div class="context-tabs" id="context-tabs" role="tablist"></div>
     <article class="md" id="context-body"></article>
   </aside>
+
+  <template id="brief-tpl">
+    <article class="brief">
+      <header class="brief-head">
+        <h2 class="brief-name"></h2>
+        <span class="brief-when"></span>
+      </header>
+      <div class="brief-chips"></div>
+      <p class="brief-waiting" hidden><strong>Waiting on you:</strong> <span></span></p>
+      <section class="brief-part brief-done" hidden><h3>Where we left off</h3><p class="brief-heading"></p><ul></ul></section>
+      <section class="brief-part brief-next" hidden><h3>Next</h3><ul></ul></section>
+      <section class="brief-part brief-last" hidden><h3></h3><p></p></section>
+      <section class="brief-part brief-open" hidden><h3></h3><ul></ul></section>
+      <p class="brief-git" hidden></p>
+      <p class="brief-stale" hidden></p>
+      <footer class="brief-actions">
+        <button class="btn small action"></button>
+        <button class="btn small context-btn" hidden>Notes</button>
+        <button class="btn small folder-btn" aria-label="Open project folder">📁</button>
+      </footer>
+    </article>
+  </template>
 
   <template id="project-tpl">
     <section class="project">

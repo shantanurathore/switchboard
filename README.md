@@ -22,6 +22,9 @@ waiting on you, and which are closed.
 - **Cost at a glance:** token counts and an estimated API-equivalent cost per session, per project and in total
   (Claude and Codex models; Claude subagents included), plus your Codex plan usage (% of the 5-hour and weekly limits). On a
   subscription you don't pay the estimate; it shows what the same work would cost on the API.
+- **Briefing (the start page):** one card per project, like a status report from your agents: what's waiting on you,
+  where the work left off and the next step (read from the project's `progress.md`), open items, the agent's last message,
+  and git state (uncommitted / unpushed changes). Projects that need you come first. No AI involved: it reads what's there.
 - **📁 Open folder:** one click shows the project's folder in Finder / Explorer
 - **Project notes:** a Notes button opens a side panel with the project's `progress.md`, `CLAUDE.md`, `AGENTS.md`,
   `README.md` and `changes.md`, rendered, so you can see where a project stands without opening a chat

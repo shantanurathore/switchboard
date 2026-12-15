@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import logging
 import os
+import shutil
 import subprocess
 import sys
 from dataclasses import dataclass
@@ -90,6 +91,32 @@ def open_folder(path: Path) -> None:
         stderr=subprocess.DEVNULL,
         start_new_session=True,
     )
+
+
+def run_git(cwd: Path, *args: str, timeout: float = 5.0) -> str | None:
+    """Run a read-only git command in `cwd`; return stdout, or None if git is missing or fails.
+
+    On Windows, CREATE_NO_WINDOW stops a console window flashing up for each call.
+    """
+    git = shutil.which("git")
+    if git is None:
+        return None
+    flags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0  # type: ignore[attr-defined]
+    try:
+        done = subprocess.run(
+            [git, *args],
+            cwd=cwd,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=timeout,
+            stdin=subprocess.DEVNULL,
+            creationflags=flags,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return done.stdout if done.returncode == 0 else None
 
 
 def known_tool_locations(tool: str) -> list[Path]:

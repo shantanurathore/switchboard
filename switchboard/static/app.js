@@ -16,6 +16,8 @@ const state = {
   collapsed: new Set(loadCollapsed()),
   contextIndex: {}, // project path -> context file names present (from /api/context)
   context: null, // open notes panel: { path, name, file }
+  view: "briefing", // briefing | sessions (always opens on the briefing)
+  briefing: {}, // project path -> { progress, git } (from /api/briefing)
 };
 
 const RANGE_TEXT = {
@@ -50,13 +52,15 @@ async function api(method, url, body) {
 
 async function load() {
   try {
-    const [sessions, terminals, context] = await Promise.all([
+    const [sessions, terminals, context, brief] = await Promise.all([
       api("GET", "/api/sessions"),
       api("GET", "/api/terminals"),
       api("GET", "/api/context").catch(() => ({ projects: {} })),
+      api("GET", "/api/briefing").catch(() => ({ projects: state.briefing })),
     ]);
     state.sessions = sessions.sessions;
     state.contextIndex = context.projects;
+    state.briefing = brief.projects;
     syncTerminals(terminals);
     render();
   } catch (err) {
@@ -76,6 +80,123 @@ function notify(message, kind = "info") {
   el.hidden = !message;
   clearTimeout(notify.timer);
   if (message) notify.timer = setTimeout(() => (el.hidden = true), 8000);
+}
+
+// ---------- briefing: where each project left off ----------
+
+function setView(view) {
+  state.view = view;
+  document.querySelectorAll("[data-view]").forEach((b) => {
+    b.classList.toggle("on", b.dataset.view === view);
+    b.setAttribute("aria-selected", String(b.dataset.view === view));
+  });
+  $("#briefing").hidden = view !== "briefing";
+  $("#projects").hidden = view !== "sessions";
+  $("#controls").hidden = view !== "sessions";
+  render();
+}
+
+function isNothing(text) {
+  return !text || /^(nothing|none|n\/a|-)\b\.?/i.test(text.trim());
+}
+
+function renderBriefing(now, quiet) {
+  const container = $("#briefing");
+  const cards = groupByProject(state.sessions).map((g) => {
+    const info = state.briefing[g.path] || {};
+    const latest = g.sessions.reduce((a, b) => ((b.last_activity ?? 0) > (a.last_activity ?? 0) ? b : a));
+    const working = g.sessions.filter((s) => s.status === "active").length;
+    const idle = g.sessions.filter((s) => s.status === "idle").length;
+    const waiting = isNothing(info.progress?.waiting) ? null : info.progress.waiting;
+    return { g, info, latest, working, idle, waiting, needsYou: Boolean(waiting) || idle > 0 };
+  });
+  cards.sort((a, b) => b.needsYou - a.needsYou || (b.working > 0) - (a.working > 0) || b.g.latest - a.g.latest);
+  container.replaceChildren(...cards.map((c) => renderBrief(c, now, quiet)));
+  if (!cards.length) container.replaceChildren(Object.assign(document.createElement("p"), { className: "empty", textContent: "No projects yet." }));
+}
+
+function fillList(section, items, max = 3) {
+  const ul = section.querySelector("ul");
+  ul.replaceChildren(...items.slice(0, max).map((t) => Object.assign(document.createElement("li"), { textContent: t })));
+  section.hidden = !items.length;
+}
+
+function renderBrief({ g, info, latest, working, idle, waiting, needsYou }, now, quiet) {
+  const node = $("#brief-tpl").content.firstElementChild.cloneNode(true);
+  const p = info.progress;
+  node.classList.toggle("needs-you", needsYou);
+  node.classList.toggle("quiet", quiet.has(g.path));
+  node.querySelector(".brief-name").textContent = g.name;
+  node.querySelector(".brief-name").title = g.path;
+  const when = node.querySelector(".brief-when");
+  when.textContent = latest.last_activity ? `left ${relativeTime(latest.last_activity)}` : "";
+  when.title = latest.last_activity ? new Date(latest.last_activity * 1000).toLocaleString() : "";
+
+  const chips = node.querySelector(".brief-chips");
+  const chip = (cls, text) => Object.assign(document.createElement("span"), { className: `status ${cls}`, textContent: text });
+  if (working) chips.append(chip("active", `${working} working`));
+  if (idle) chips.append(chip("idle", `${idle} waiting on you`));
+  if (!working && !idle) chips.append(chip("closed", "no open session"));
+
+  if (waiting) {
+    const w = node.querySelector(".brief-waiting");
+    w.hidden = false;
+    w.querySelector("span").textContent = waiting;
+  }
+  if (p) {
+    node.querySelector(".brief-heading").textContent = p.heading || "";
+    fillList(node.querySelector(".brief-done"), p.done);
+    fillList(node.querySelector(".brief-next"), p.next);
+    const open = node.querySelector(".brief-open");
+    fillList(open, p.open_items);
+    open.querySelector("h3").textContent = `Open items (${p.open_count})`;
+    if (latest.last_activity && latest.last_activity - p.mtime > 3600) {
+      const stale = node.querySelector(".brief-stale");
+      stale.hidden = false;
+      stale.textContent = `progress.md was last updated ${relativeTime(p.mtime)}; the session kept going after that.`;
+    }
+  }
+  // The agent's own last words: the live status update (and the only one without a progress.md).
+  if (latest.last_message) {
+    const last = node.querySelector(".brief-last");
+    last.hidden = false;
+    const who = latest.last_message_role === "user" ? "You" : TOOL_LABEL[latest.tool];
+    last.querySelector("h3").textContent = `Last message · ${who}`;
+    last.querySelector("p").textContent = latest.last_message.replace(/\*\*|__/g, "");
+  }
+  const git = info.git;
+  if (git) {
+    const parts = [git.branch || "detached"];
+    parts.push(git.changed ? `${git.changed} changed` : "clean");
+    if (git.ahead) parts.push(`${git.ahead} not pushed`);
+    if (git.behind) parts.push(`${git.behind} behind`);
+    if (git.last_commit) parts.push(`last commit ${relativeTime(git.last_commit.at)}: ${git.last_commit.subject}`);
+    const line = node.querySelector(".brief-git");
+    line.hidden = false;
+    line.textContent = `git: ${parts.join(" · ")}`;
+    line.classList.toggle("dirty", git.changed > 0 || git.ahead > 0);
+  }
+
+  wireSessionAction(node.querySelector(".action"), latest);
+  node.querySelector(".action").title ||= `${TOOL_LABEL[latest.tool]}: ${latest.title}`;
+  const notesBtn = node.querySelector(".context-btn");
+  notesBtn.hidden = !state.contextIndex[g.path]?.length;
+  notesBtn.addEventListener("click", () => openContext(g.path, g.name));
+  const folderBtn = node.querySelector(".folder-btn");
+  folderBtn.hidden = g.path === "(unknown)";
+  folderBtn.title = `Open folder: ${g.path}`;
+  folderBtn.addEventListener("click", () =>
+    api("POST", "/api/open-folder", { project: g.path }).catch((err) => notify(err.message, "error"))
+  );
+  return node;
+}
+
+async function refreshBriefing() {
+  if (state.view !== "briefing" || document.hidden) return;
+  try {
+    state.briefing = (await api("GET", "/api/briefing")).projects;
+    render();
+  } catch {}
 }
 
 // ---------- project notes panel ----------
@@ -216,13 +337,14 @@ function render() {
       $("#summary").append(" · ", span);
     }
   }
+  if (state.view === "briefing") renderBriefing(now, quiet);
   $("#sort").textContent = state.sort === "oldest" ? "↑ Oldest first" : "↓ Newest first";
   renderResumeAll(visible);
 
   const container = $("#projects");
   container.replaceChildren();
   const groups = groupByProject(visible, state.sort);
-  $("#empty").hidden = groups.length > 0;
+  $("#empty").hidden = groups.length > 0 || state.view !== "sessions";
   $("#empty").textContent =
     state.range === "quiet" ? `No project has gone quiet: everything was touched in the last ${QUIET_DAYS} days.`
     : state.range !== "all" ? `No sessions ${RANGE_TEXT[state.range]}.`
@@ -329,7 +451,12 @@ function renderSession(s) {
     usage.hidden = true;
   }
 
-  const action = li.querySelector(".action");
+  wireSessionAction(li.querySelector(".action"), s);
+  return li;
+}
+
+/** Show / Resume / Fork for one session, on a card or a briefing. */
+function wireSessionAction(action, s) {
   const mine = terminalForSession(s);
   if (mine) {
     action.textContent = "Show";
@@ -350,7 +477,6 @@ function renderSession(s) {
       startTerminal({ tool: s.tool, mode: "fork", session_id: s.session_id })
     );
   }
-  return li;
 }
 
 // ---------- usage header ----------
@@ -683,6 +809,8 @@ $("#sort").addEventListener("click", () => {
 });
 $("#resume-all").addEventListener("click", () => { state.confirmResumeAll = true; render(); });
 $("#context-close").addEventListener("click", closeContext);
+document.querySelectorAll("[data-view]").forEach((b) => b.addEventListener("click", () => setView(b.dataset.view)));
+setInterval(refreshBriefing, 15_000); // picks up progress.md and git changes between session events
 $("#context-refresh").addEventListener("click", () => {
   const ctx = state.context;
   if (ctx) api("GET", "/api/context").then((c) => { state.contextIndex = c.projects; openContext(ctx.path, ctx.projectName, ctx.name); }).catch(() => {});

@@ -18,12 +18,16 @@ the **discoveries**, and the **next steps**.
 - [x] Cost + tokens (the token half of 1E) and the card grid (Session 7). Committed 29390ca.
 - [x] User check: cost figures (Claude + Codex) and the side-by-side panels work in their browser ("exactly what I wanted").
 - [x] Layer 1C keyboard switching: **dropped** at the user's request (2026-12-10).
-- [x] Layer 1D project notes panel (Session 8). Uncommitted.
+- [x] Layer 1D project notes panel (Session 8). Committed 0cc8b64.
 - [x] **Windows:** the user cloned the repo on the Windows laptop and it runs (2026-12-14). They'll fix the minor issues there.
-- [x] Open-folder button (📁) per project (Session 9). Uncommitted.
-- [ ] Decide the "Briefing" view design (Session 9 discussion).
+- [x] Open-folder button (📁) per project (Session 9). Committed 0cc8b64.
+- [x] Briefing view, v1 without AI (Session 10). Uncommitted.
+- [x] User check of the Briefing in their browser: "working great" (2026-12-14).
+- [ ] On Windows: confirm the Briefing's git calls don't flash console windows, and that 📁 opens Explorer.
+- [ ] Later: optional "✨ Summarize" button (`claude -p`, small model, cached by progress.md mtime), only if the plain briefing isn't enough.
+- [ ] Codex agents read `~/.codex/AGENTS.md`, not `~/.claude/CLAUDE.md`: add the same "Waiting on Shan" rule there if the user wants it.
 - [ ] **User check of 1D in their browser:** Notes button → panel, tabs, refresh, Esc; cards reflow beside it.
-- [ ] Rest of 1E: git status per project.
+- [x] Rest of 1E: git status per project (in the Briefing cards).
 - [ ] Keep `pricing.py` prices current (bump `PRICING_VERSION`). Add Codex model prices if the user wants them (only tokens today).
 - [ ] Phase 2 step 3: dock polish (resizable height, close confirmation built into the page instead of `confirm()`, keyboard shortcuts, tab labels for new sessions).
 - [ ] Find out which values Claude's `sessions/<pid>.json` `status` field takes besides `busy`. The code currently treats anything else as idle;
@@ -34,6 +38,22 @@ the **discoveries**, and the **next steps**.
 - [x] Frontend decided: plain HTML + JS.
 - [x] Push the scaffolding commits to GitHub: pushed over SSH (`03e7628..56aef85`), and `main` tracks `origin/main`.
 - [x] Phase 1: session log paths and formats on macOS (see Session 2). Real Codex session inspected.
+
+---
+
+## Session 10 (2026-12-14): Briefing view
+**Done:** Committed the notes panel + folder button (0cc8b64). Built the Briefing start page (`briefing.py`, `/api/briefing`, see
+changes.md). 96 tests pass, ruff clean. Headless Chrome on real data: 7 project cards, the two waiting on the user first, parser read all
+four real progress.md styles. Added the "Waiting on Shan" line to the user's global `~/.claude/CLAUDE.md` progress.md format (user approved).
+**Decisions**
+- No AI in v1 (user's choice). *Why:* the agents already write the status report in progress.md; extracting it is instant and free.
+- Opens on Briefing every time (user's choice); the filters belong to Sessions and are hidden there.
+- Git via `--no-optional-locks`. *Why:* a plain `git status` can rewrite the index; Switchboard must not touch the user's repos.
+- Git status lives in the Briefing card rather than the session panels. *Why:* that's where "is this committed?" matters.
+**Learned:** a Pydantic request model defined *inside* `create_app` breaks FastAPI under `from __future__ import annotations`
+(it can't resolve the name, so the body becomes a query param → 422). Keep request models at module level.
+**Next:** the user confirmed it works ("working great"); committed and pushed. Then the Windows checks.
+**Waiting on Shan:** whether Codex agents should get the same rule in `~/.codex/AGENTS.md`.
 
 ---
 

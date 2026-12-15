@@ -34,7 +34,7 @@ from starlette.datastructures import MutableHeaders
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from . import context, launch, platform
+from . import briefing, context, launch, platform
 from .launch import LaunchError
 from .store import SessionStore
 from .terminal.manager import EXITED, TerminalManager
@@ -183,6 +183,11 @@ def create_app(
             if files:
                 out[path] = files
         return {"projects": out}
+
+    @app.get("/api/briefing", dependencies=[Depends(require_auth)])
+    def briefing_view() -> dict:
+        """Per known project: the latest progress.md session, open items, and git state."""
+        return briefing.briefing(known_projects())
 
     @app.get("/api/context/file", dependencies=[Depends(require_auth)])
     def context_file(project: str, name: str) -> dict:

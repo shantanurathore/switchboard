@@ -48,7 +48,7 @@ def _make_renderer() -> MarkdownIt:
 _md = _make_renderer()
 
 
-def _entries(project: Path) -> dict[str, Path]:
+def entries(project: Path) -> dict[str, Path]:
     """Map each CONTEXT_FILES name to the real file in `project` (case-insensitive match)."""
     wanted = {name.lower(): name for name in CONTEXT_FILES}
     found: dict[str, Path] = {}
@@ -79,7 +79,7 @@ def _task_box(m: re.Match) -> str:
 
 def list_files(project: Path) -> list[str]:
     """The CONTEXT_FILES present in `project`, in display order."""
-    found = _entries(project)
+    found = entries(project)
     return [name for name in CONTEXT_FILES if name in found]
 
 
@@ -90,7 +90,7 @@ def read_file(project: Path, name: str) -> dict[str, Any]:
     """
     if name not in CONTEXT_FILES:
         raise ContextError(f"Not a context file: {name!r}")
-    path = _entries(project).get(name)
+    path = entries(project).get(name)
     if path is None:
         raise FileNotFoundError(name)
     stat = path.stat()

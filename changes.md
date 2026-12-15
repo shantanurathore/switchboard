@@ -13,13 +13,28 @@ Entry format:
 
 ---
 
+### 2026-12-14: Briefing view (the new start page)
+- **Files:** new `switchboard/briefing.py`, `tests/test_briefing.py`; `platform.py` (`run_git`: no shell, CREATE_NO_WINDOW on Windows),
+  `context.py` (`_entries` → `entries`, shared), `api.py` (`GET /api/briefing`), `static/{index.html,app.js,style.css}`,
+  `README.md`, `CLAUDE.md`, `docs/OVERVIEW.md`, `SECURITY.md`.
+- **What:** Briefing / Sessions switch; the page opens on Briefing. One card per project: waiting/working chips, "Waiting on you"
+  (from progress.md's `Waiting on Shan:` line unless it says Nothing), where we left off (latest session heading + Done), Next,
+  the agent's last message, open items (first 3 + count), git line (branch, changed, unpushed, last commit), a note when the session ran
+  on after progress.md was last written, and Resume/Fork, Notes, 📁. Sorted: needs you → working → most recent. Filters hidden in
+  this view. Refreshes every 15 s while visible plus on every session change. Session card action refactored into `wireSessionAction`.
+- **Why:** user's "I'm the manager, the agents report to me" idea: see where every project stopped without asking a chatbot. First
+  version without AI (user's choice): instant, free, nothing leaves the machine.
+- **Commit:** uncommitted
+
+---
+
 ### 2026-12-14: Open-folder button per project
 - **Files:** `platform.py` (`open_folder`: Finder via `open`, Explorer via `os.startfile`, `xdg-open` on Linux; no shell),
   `api.py` (`POST /api/open-folder`, `FolderRequest`), `static/{index.html,app.js}`, `tests/test_context.py`, `SECURITY.md`, `CLAUDE.md`, `README.md`.
 - **What:** a 📁 button next to Notes/+Claude/+Codex opens the project's folder in the file manager.
 - **Why:** user request: jump to files an agent just created or downloaded. It *does* something on the machine, so it needs the token
   and Origin check and only accepts folders that are some session's working folder.
-- **Commit:** uncommitted
+- **Commit:** 0cc8b64
 
 ---
 
@@ -31,7 +46,7 @@ Entry format:
   refresh button, Esc/✕ to close; cards reflow beside it; GitHub task lists become ☐/☑. Full width under 900 px.
 - **Why:** see where a project stands (its own progress log) without opening a chat. Access is limited to known session folders and
   five file names, and rendering treats the files as untrusted (see SECURITY.md, Data handling).
-- **Commit:** uncommitted
+- **Commit:** 0cc8b64
 
 ---
 
