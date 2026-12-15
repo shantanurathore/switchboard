@@ -64,6 +64,19 @@
     <div class="dock-body" id="dock-body"></div>
   </section>
 
+  <aside class="context" id="context" hidden aria-label="Project notes">
+    <div class="context-head">
+      <div class="context-title">
+        <h2 id="context-name"></h2>
+        <span class="context-meta" id="context-meta"></span>
+      </div>
+      <button class="btn small" id="context-refresh" title="Reload from disk">↻</button>
+      <button class="btn small" id="context-close" title="Close (Esc)" aria-label="Close notes">✕</button>
+    </div>
+    <div class="context-tabs" id="context-tabs" role="tablist"></div>
+    <article class="md" id="context-body"></article>
+  </aside>
+
   <template id="project-tpl">
     <section class="project">
       <div class="project-head">
@@ -75,6 +88,8 @@
         <span class="project-meta"></span>
         <span class="project-cost"></span>
         <span class="new-buttons">
+          <button class="btn small folder-btn" title="Open this project's folder" aria-label="Open project folder">📁</button>
+          <button class="btn small context-btn" hidden title="Show this project's notes (progress.md, CLAUDE.md, README.md…)">Notes</button>
           <button class="btn small new" data-new="claude" title="Start a new Claude Code session here">+ Claude</button>
           <button class="btn small new" data-new="codex" title="Start a new Codex session here">+ Codex</button>
         </span>

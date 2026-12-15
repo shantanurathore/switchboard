@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import logging
 import os
+import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
@@ -74,6 +75,21 @@ def spawn_pty(argv: list[str], cwd: str, env: dict[str, str], rows: int, cols: i
     from .terminal.pty_posix import PosixPty
 
     return PosixPty(argv, cwd, env, rows, cols)
+
+
+def open_folder(path: Path) -> None:
+    """Show a folder in the file manager (Finder, Explorer, Linux default). No shell involved."""
+    if sys.platform == "win32":
+        os.startfile(path)  # type: ignore[attr-defined]  # opens folders in Explorer
+        return
+    opener = "open" if sys.platform == "darwin" else "xdg-open"
+    subprocess.Popen(
+        [opener, str(path)],
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        start_new_session=True,
+    )
 
 
 def known_tool_locations(tool: str) -> list[Path]:

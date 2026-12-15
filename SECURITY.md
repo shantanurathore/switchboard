@@ -157,7 +157,9 @@ browser on evil.example ──► 127.0.0.1:8765
 | Endpoint | Host check | Token | Origin check |
 |---|---|---|---|
 | `GET /` (page, contains the token) | ✅ | — | (protected by same-origin policy + framing headers) |
-| `GET /api/sessions`, `/api/events`, `/api/tools`, `/api/terminals` | ✅ | — | read-only; other origins can't read replies (no CORS) |
+| `GET /api/sessions`, `/api/events`, `/api/tools`, `/api/terminals`, `/api/context` | ✅ | — | read-only; other origins can't read replies (no CORS) |
+| `GET /api/context/file` (a project's notes) | ✅ | ✅ | ✅ |
+| `POST /api/open-folder` (show a project folder in Finder/Explorer; known session folders only) | ✅ | ✅ | ✅ |
 | `POST /api/terminals` | ✅ | ✅ | ✅ |
 | `DELETE /api/terminals/{id}` | ✅ | ✅ | ✅ |
 | `WS /api/terminals/{id}/ws` | ✅ | ✅ (query) | ✅ |
@@ -172,6 +174,12 @@ browser on evil.example ──► 127.0.0.1:8765
 - **Own data:** a parse cache in your user app-data folder (`~/Library/Application Support/Switchboard`
   on macOS, `%LOCALAPPDATA%\Switchboard` on Windows). It holds summaries of your sessions (titles, last
   messages), so treat it with the same care as the transcripts themselves. Deleting it is always safe.
+- **Project notes panel** (`context.py`). Reading files by request is the classic path-traversal risk, so it is narrow:
+  the folder must be exactly the working folder of a session Switchboard already found (anything else is 404), the name must
+  be one of five fixed names (`progress.md`, `CLAUDE.md`, `AGENTS.md`, `README.md`, `changes.md`; anything else, including
+  `..`, is 400), a symlink that leads outside the project is ignored, and files over 512 KB aren't read. It needs the token,
+  like the write endpoints. The files are treated as untrusted when rendered: raw HTML is shown as text, links are limited to
+  http(s)/mailto/#, and images are shown as their alt text, so a README badge can't make the browser call out.
 - **Terminal output** stays in server memory (scrollback) and disappears when the server stops.
 
 ---
@@ -206,6 +214,10 @@ Automated tests (`pytest`) exercise each rejection, so a future change can't qui
 | `test_api_terminals.py::test_websocket_requires_token_and_same_origin` | The same for WebSockets, refused at the handshake. |
 | `test_api_terminals.py::test_resume_closed_session_uses_session_folder_and_reuses_terminal` | The folder comes from the index, not the request. |
 | `test_api_terminals.py::test_resume_open_session_is_blocked_but_fork_works` | 409 for open sessions; Fork works. |
+| `test_context.py::test_api_file_rules` | Notes: no token or foreign Origin → 403, unknown folder → 404, unlisted name or `..` → 400. |
+| `test_context.py::test_raw_html_is_escaped_and_unsafe_links_dropped` | Notes render scripts as text, drop `javascript:`/`file:` links, and don't load images. |
+| `test_context.py::test_symlink_leaving_the_project_is_ignored` | A `progress.md` symlinked to a file outside the project isn't served. |
+| `test_context.py::test_open_folder_only_for_known_projects` | Open-folder needs the token and same Origin, and refuses folders no session ran in. |
 | `test_launch.py::test_build_rejects_bad_input` | Unknown tools/modes and non-UUID session ids are refused. |
 | `test_launch.py::test_child_env_strips_parent_claude_markers` | The child environment is cleaned. |
 

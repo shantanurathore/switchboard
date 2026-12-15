@@ -17,7 +17,13 @@ the **discoveries**, and the **next steps**.
 - [x] Layer 1B time shortcuts (Session 6). Committed 4908c1f; the user confirmed it works in their browser.
 - [x] Cost + tokens (the token half of 1E) and the card grid (Session 7). Committed 29390ca.
 - [x] User check: cost figures (Claude + Codex) and the side-by-side panels work in their browser ("exactly what I wanted").
-- [ ] Layer 1C keyboard → 1D project context panel → rest of 1E (git status per project).
+- [x] Layer 1C keyboard switching: **dropped** at the user's request (2026-12-10).
+- [x] Layer 1D project notes panel (Session 8). Uncommitted.
+- [x] **Windows:** the user cloned the repo on the Windows laptop and it runs (2026-12-14). They'll fix the minor issues there.
+- [x] Open-folder button (📁) per project (Session 9). Uncommitted.
+- [ ] Decide the "Briefing" view design (Session 9 discussion).
+- [ ] **User check of 1D in their browser:** Notes button → panel, tabs, refresh, Esc; cards reflow beside it.
+- [ ] Rest of 1E: git status per project.
 - [ ] Keep `pricing.py` prices current (bump `PRICING_VERSION`). Add Codex model prices if the user wants them (only tokens today).
 - [ ] Phase 2 step 3: dock polish (resizable height, close confirmation built into the page instead of `confirm()`, keyboard shortcuts, tab labels for new sessions).
 - [ ] Find out which values Claude's `sessions/<pid>.json` `status` field takes besides `busy`. The code currently treats anything else as idle;
@@ -28,6 +34,32 @@ the **discoveries**, and the **next steps**.
 - [x] Frontend decided: plain HTML + JS.
 - [x] Push the scaffolding commits to GitHub: pushed over SSH (`03e7628..56aef85`), and `main` tracks `origin/main`.
 - [x] Phase 1: session log paths and formats on macOS (see Session 2). Real Codex session inspected.
+
+---
+
+## Session 9 (2026-12-14): Open-folder button; Windows works; briefing view discussed
+**Done:** 📁 button per project → `POST /api/open-folder` → Finder/Explorer (see changes.md). 88 tests pass. Not yet tried on Windows
+(`os.startfile` path).
+**User report:** the repo runs on the Windows laptop with minor issues they'll fix there.
+**Decisions:** open-folder needs the token + Origin and only known session folders. *Why:* it acts on the machine, like the terminal endpoints.
+**Discussing:** a "Briefing" view: per project, where we left off and the next step, read from progress.md and the sessions.
+
+---
+
+## Session 8 (2026-12-10): Layer 1D, project notes panel
+**Asked:** skip 1C (keyboard), do 1D.
+**Done:** `context.py` + two endpoints + a right-hand Notes panel (see changes.md). 87 tests pass, ruff clean. Headless-Chrome check on
+real data: 2 projects get a Notes button, the panel shows progress.md with tabs for the other files, 20 task items rendered as boxes, no
+console errors.
+**Decisions**
+- Render on the server with `markdown-it-py`, raw HTML **off**. *Why:* the files are untrusted text; no JS markdown library to vendor.
+- Only session working folders + five fixed names; symlinks out of the project ignored; token required. *Why:* a file-by-path
+  endpoint is the classic traversal hole, so it is as narrow as the feature needs.
+- Images become `[image: alt]` and relative links stay as text. *Why:* loading README badges would be an outside network call, and
+  relative links would resolve against the dashboard, not the project.
+- Fetched on open plus a refresh button, not live. *Why:* the SSE stream tracks sessions, not project files; good enough for now.
+- Panel sits beside the cards (page gets right padding) rather than over them; full width under 900 px.
+**Learned:** markdown-it-py's `add_render_rule` functions receive the renderer as their first argument (5 args, not 4).
 
 ---
 

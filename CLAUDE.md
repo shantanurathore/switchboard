@@ -80,7 +80,7 @@ Use the project venv: `.venv/bin/...` on macOS, `.venv\Scripts\...` on Windows.
 - Lint/format: `ruff check . && ruff format --check .`
 
 ### Code map
-- `switchboard/platform.py`: **all** OS-specific code (data folders, app-data folder, pid and process checks, `codex_processes()` listing; what Codex arguments *mean* is decided in `sources/codex.py`)
+- `switchboard/platform.py`: **all** OS-specific code (data folders, app-data folder, pid and process checks, `open_folder`, `codex_processes()` listing; what Codex arguments *mean* is decided in `sources/codex.py`)
 - `switchboard/sources/claude.py`, `sources/codex.py`: read each tool's files and produce `models.Session` records.
   The format notes are in each module's docstring.
 - Sessions carry `activity`: [start, end] spans of work (a gap of 30+ min starts a new span; `sources.activity_spans`), so the dashboard can tell
@@ -88,6 +88,9 @@ Use the project venv: `.venv/bin/...` on macOS, `.venv\Scripts\...` on Windows.
 - `switchboard/pricing.py`: Claude and OpenAI API price tables and the cost estimate. **Bump `PRICING_VERSION`** when prices change (it's part of Claude's
   `PARSER_KEY`, so cached transcripts are re-costed). Sessions carry `tokens`, `cost_usd` (None = no known price) and `cost_partial`;
   Codex sessions also carry `limits` (plan usage snapshot).
+- `switchboard/context.py`: the project notes panel. A fixed file list (`CONTEXT_FILES`), case-insensitive names, no symlinks out of the
+  project, 512 KB cap, rendered with markdown-it-py (raw HTML off, safe links only, images as text). The API only serves folders that are
+  some session's `project_path` (`/api/context`, `/api/context/file`).
 - `switchboard/cache.py`: SQLite cache of parsed transcripts, keyed by path, size, mtime and parser version.
   **Bump `PARSER_KEY`** in a source module whenever its parser output changes.
 - `switchboard/store.py`: background refresh, triggered by file events and a 5-second poll. `version` goes up only on real changes.

@@ -13,6 +13,28 @@ Entry format:
 
 ---
 
+### 2026-12-14: Open-folder button per project
+- **Files:** `platform.py` (`open_folder`: Finder via `open`, Explorer via `os.startfile`, `xdg-open` on Linux; no shell),
+  `api.py` (`POST /api/open-folder`, `FolderRequest`), `static/{index.html,app.js}`, `tests/test_context.py`, `SECURITY.md`, `CLAUDE.md`, `README.md`.
+- **What:** a 📁 button next to Notes/+Claude/+Codex opens the project's folder in the file manager.
+- **Why:** user request: jump to files an agent just created or downloaded. It *does* something on the machine, so it needs the token
+  and Origin check and only accepts folders that are some session's working folder.
+- **Commit:** uncommitted
+
+---
+
+### 2026-12-10: Layer 1D, project notes panel
+- **Files:** new `switchboard/context.py`, `tests/test_context.py`; `api.py` (`GET /api/context`, `GET /api/context/file`),
+  `static/{index.html,app.js,style.css}`, `pyproject.toml` (+ `markdown-it-py`), `README.md`, `CLAUDE.md`, `docs/OVERVIEW.md`, `SECURITY.md`.
+- **What:** a Notes button on each project panel (shown only when the project has notes) opens a right-hand panel with tabs for
+  `progress.md`, `CLAUDE.md`, `AGENTS.md`, `README.md`, `changes.md`, rendered on the server. Shows last-updated time and size, a
+  refresh button, Esc/✕ to close; cards reflow beside it; GitHub task lists become ☐/☑. Full width under 900 px.
+- **Why:** see where a project stands (its own progress log) without opening a chat. Access is limited to known session folders and
+  five file names, and rendering treats the files as untrusted (see SECURITY.md, Data handling).
+- **Commit:** uncommitted
+
+---
+
 ### 2026-12-09: Cost per session/project, and session cards in a grid
 - **Files:** new `switchboard/pricing.py`, `switchboard/static/costview.js`, `tests/test_pricing.py`, `tests/test_costview.py`;
   `models.py` (`tokens`, `cost_usd`, `cost_partial`, `limits`, `usage_fields`), `sources/claude.py` (claude-v3 + pricing version),

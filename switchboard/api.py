@@ -34,7 +34,7 @@ from starlette.datastructures import MutableHeaders
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from . import launch
+from . import context, launch, platform
 from .launch import LaunchError
 from .store import SessionStore
 from .terminal.manager import EXITED, TerminalManager
@@ -84,6 +84,10 @@ class TerminalRequest(BaseModel):
     project_path: str | None = None
     rows: int = Field(30, ge=5, le=500)
     cols: int = Field(100, ge=20, le=500)
+
+
+class FolderRequest(BaseModel):
+    project: str
 
 
 def _origin_ok(origin: str | None, host: str | None) -> bool:
@@ -164,6 +168,47 @@ def create_app(
         return StreamingResponse(
             stream(), media_type="text/event-stream", headers={"Cache-Control": "no-cache"}
         )
+
+    # ----- project context (read-only notes such as progress.md) -----
+
+    def known_projects() -> set[str]:
+        return {s["project_path"] for s in store.snapshot()["sessions"] if s.get("project_path")}
+
+    @app.get("/api/context")
+    def context_index() -> dict:
+        """Which context files each known project has (for the panel buttons)."""
+        out = {}
+        for path in known_projects():
+            files = context.list_files(Path(path))
+            if files:
+                out[path] = files
+        return {"projects": out}
+
+    @app.get("/api/context/file", dependencies=[Depends(require_auth)])
+    def context_file(project: str, name: str) -> dict:
+        """One rendered file: only a known project folder and a name on CONTEXT_FILES."""
+        if project not in known_projects():
+            raise HTTPException(404, "Unknown project")
+        try:
+            return context.read_file(Path(project), name)
+        except context.ContextError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        except FileNotFoundError as exc:
+            raise HTTPException(404, "File not found") from exc
+
+    @app.post("/api/open-folder", dependencies=[Depends(require_auth)])
+    def open_folder(req: FolderRequest) -> dict:
+        """Show a known project folder in the file manager. Only folders where a session ran."""
+        if req.project not in known_projects():
+            raise HTTPException(404, "Unknown project")
+        folder = Path(req.project)
+        if not folder.is_dir():
+            raise HTTPException(404, "Folder no longer exists")
+        try:
+            platform.open_folder(folder)
+        except OSError as exc:
+            raise HTTPException(500, f"Could not open the folder: {exc}") from exc
+        return {"ok": True}
 
     @app.get("/api/tools")
     def tools() -> dict:

@@ -116,6 +116,7 @@ tested against synthetic samples.
 |---|---|
 | `sources/claude.py`, `sources/codex.py` | Turn each tool's files into one shared `Session` model (`models.py`). Format notes live in each module's docstring. |
 | `pricing.py` | Public API prices per Claude and OpenAI model, and the cost estimate (cache writes by TTL, fast mode, long-prompt tiers). No tool writes a dollar figure, so cost is tokens × price, shown as "est.". Models without a known price show tokens only. |
+| `context.py` | Project notes for the side panel: finds a fixed list of files (`progress.md`, `CLAUDE.md`, `AGENTS.md`, `README.md`, `changes.md`) in a known project folder and renders them with `markdown-it-py`, raw HTML off, only http(s)/mailto links, images shown as text (no outside requests). |
 | `cache.py` | SQLite cache of parsed transcripts, keyed by path + size + modified time + parser version, so reloads are instant (~60 ms for a full refresh). |
 | `store.py` | Holds the current session list in memory and refreshes it in the background. A version number tells the browser when something actually changed. |
 | `watcher.py` | `watchdog` file events on the tools' folders trigger a refresh (debounced 0.3 s). |
@@ -126,7 +127,7 @@ tested against synthetic samples.
 
 ### Frontend (no build step)
 Plain HTML, CSS and JavaScript. Session cards (each showing its cost) in project panels that size to their cards and sit side by side, with search and tool and status filters,
-and a terminal dock at the bottom with tabs. It listens to the SSE stream and reloads the list only when the
+a side panel with each project's notes (rendered on the server), and a terminal dock at the bottom with tabs. It listens to the SSE stream and reloads the list only when the
 version changes. xterm.js and its fit addon are shipped in `static/vendor/` rather than loaded from a CDN.
 
 ### Key design decisions

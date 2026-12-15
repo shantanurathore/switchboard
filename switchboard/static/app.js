@@ -14,6 +14,8 @@ const state = {
   sort: loadPref("sb.sort", "newest"), // newest | oldest
   confirmResumeAll: false,
   collapsed: new Set(loadCollapsed()),
+  contextIndex: {}, // project path -> context file names present (from /api/context)
+  context: null, // open notes panel: { path, name, file }
 };
 
 const RANGE_TEXT = {
@@ -48,11 +50,13 @@ async function api(method, url, body) {
 
 async function load() {
   try {
-    const [sessions, terminals] = await Promise.all([
+    const [sessions, terminals, context] = await Promise.all([
       api("GET", "/api/sessions"),
       api("GET", "/api/terminals"),
+      api("GET", "/api/context").catch(() => ({ projects: {} })),
     ]);
     state.sessions = sessions.sessions;
+    state.contextIndex = context.projects;
     syncTerminals(terminals);
     render();
   } catch (err) {
@@ -72,6 +76,84 @@ function notify(message, kind = "info") {
   el.hidden = !message;
   clearTimeout(notify.timer);
   if (message) notify.timer = setTimeout(() => (el.hidden = true), 8000);
+}
+
+// ---------- project notes panel ----------
+
+async function openContext(path, projectName, name) {
+  const files = state.contextIndex[path] || [];
+  if (!files.length) return;
+  if (!name) name = state.context?.path === path ? state.context.name : files[0];
+  state.context = { path, projectName, name, file: null };
+  $("#context").hidden = false;
+  document.body.classList.add("context-open");
+  renderContext();
+  render();
+  try {
+    const file = await api("GET", `/api/context/file?project=${encodeURIComponent(path)}&name=${encodeURIComponent(name)}`);
+    if (state.context?.path === path && state.context.name === name) {
+      state.context.file = file;
+      renderContext();
+    }
+  } catch (err) {
+    if (state.context?.path === path && state.context.name === name) {
+      state.context.file = { error: err.message };
+      renderContext();
+    }
+  }
+}
+
+function closeContext() {
+  state.context = null;
+  $("#context").hidden = true;
+  document.body.classList.remove("context-open");
+  render();
+}
+
+function renderContext() {
+  const ctx = state.context;
+  if (!ctx) return;
+  $("#context-name").textContent = ctx.projectName;
+  $("#context-name").title = ctx.path;
+  const tabs = $("#context-tabs");
+  tabs.replaceChildren();
+  for (const name of state.contextIndex[ctx.path] || []) {
+    const b = document.createElement("button");
+    b.textContent = name;
+    b.setAttribute("role", "tab");
+    b.setAttribute("aria-selected", String(name === ctx.name));
+    b.classList.toggle("on", name === ctx.name);
+    b.addEventListener("click", () => openContext(ctx.path, ctx.projectName, name));
+    tabs.append(b);
+  }
+  const body = $("#context-body");
+  const meta = $("#context-meta");
+  const f = ctx.file;
+  if (!f) {
+    meta.textContent = "";
+    body.replaceChildren(Object.assign(document.createElement("p"), { className: "muted", textContent: "Loading…" }));
+  } else if (f.error) {
+    meta.textContent = "";
+    body.replaceChildren(Object.assign(document.createElement("p"), { className: "muted", textContent: `Could not load ${ctx.name}: ${f.error}` }));
+  } else {
+    meta.textContent = `Updated ${relativeTime(f.mtime)} · ${fmtSize(f.size)}`;
+    meta.title = new Date(f.mtime * 1000).toLocaleString();
+    if (f.too_large) {
+      body.replaceChildren(Object.assign(document.createElement("p"), { className: "muted", textContent: `${ctx.name} is too large to show here (${fmtSize(f.size)}).` }));
+    } else {
+      // Server-rendered with raw HTML disabled and links limited to http(s)/mailto/# (see context.py).
+      body.innerHTML = f.html;
+      body.querySelectorAll("a[href^='http'], a[href^='mailto']").forEach((a) => {
+        a.target = "_blank";
+        a.rel = "noopener noreferrer";
+      });
+      body.scrollTop = 0;
+    }
+  }
+}
+
+function fmtSize(bytes) {
+  return bytes < 1024 ? `${bytes} B` : `${(bytes / 1024).toFixed(bytes < 10240 ? 1 : 0)} KB`;
 }
 
 // ---------- session list ----------
@@ -164,6 +246,19 @@ function render() {
     node.classList.toggle("collapsed", state.collapsed.has(g.path));
     node.style.setProperty("--n", Math.min(g.sessions.length, 4));
     toggle.addEventListener("click", () => toggleProject(g.path, node, toggle));
+
+    const notes = state.contextIndex[g.path];
+    const notesBtn = node.querySelector(".context-btn");
+    notesBtn.hidden = !notes?.length;
+    notesBtn.classList.toggle("on", state.context?.path === g.path);
+    notesBtn.addEventListener("click", () => openContext(g.path, g.name));
+
+    const folderBtn = node.querySelector(".folder-btn");
+    folderBtn.hidden = g.path === "(unknown)";
+    folderBtn.title = `Open folder: ${g.path}`;
+    folderBtn.addEventListener("click", () =>
+      api("POST", "/api/open-folder", { project: g.path }).catch((err) => notify(err.message, "error"))
+    );
 
     node.querySelectorAll("[data-new]").forEach((btn) => {
       const tool = btn.dataset.new;
@@ -587,6 +682,14 @@ $("#sort").addEventListener("click", () => {
   render();
 });
 $("#resume-all").addEventListener("click", () => { state.confirmResumeAll = true; render(); });
+$("#context-close").addEventListener("click", closeContext);
+$("#context-refresh").addEventListener("click", () => {
+  const ctx = state.context;
+  if (ctx) api("GET", "/api/context").then((c) => { state.contextIndex = c.projects; openContext(ctx.path, ctx.projectName, ctx.name); }).catch(() => {});
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && state.context && !e.target.closest?.(".dock")) closeContext();
+});
 $("#resume-all-no").addEventListener("click", () => { state.confirmResumeAll = false; render(); });
 $("#resume-all-yes").addEventListener("click", resumeAll);
 setInterval(render, 30_000);
