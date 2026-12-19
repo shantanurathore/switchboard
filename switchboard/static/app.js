@@ -744,10 +744,75 @@ $("#dock-toggle").addEventListener("click", () => {
   setMinimized(min);
   if (!min && state.activeTerminal) focusTerminal(state.activeTerminal);
 });
+let refitTimer;
 new ResizeObserver(() => {
-  const t = state.terminals.get(state.activeTerminal);
-  if (t) sendResize(t);
+  // Debounced: dragging the dock edge would otherwise send a PTY resize on every frame.
+  clearTimeout(refitTimer);
+  refitTimer = setTimeout(() => {
+    const t = state.terminals.get(state.activeTerminal);
+    if (t) sendResize(t);
+  }, 60);
 }).observe($("#dock-body"));
+
+// ---------- dock height: drag the top edge, remembered per browser ----------
+
+const DOCK_MIN = 140;
+const dockMax = () => Math.max(DOCK_MIN, window.innerHeight - 90);
+
+function setDockHeight(px, save = true) {
+  const handle = $("#dock-resize");
+  if (px == null) {
+    document.documentElement.style.removeProperty("--dock-h");
+    if (save) try { localStorage.removeItem("sb.dockH"); } catch {}
+    handle.removeAttribute("aria-valuenow");
+    return;
+  }
+  const h = Math.round(Math.min(Math.max(px, DOCK_MIN), dockMax()));
+  document.documentElement.style.setProperty("--dock-h", `${h}px`);
+  handle.setAttribute("aria-valuenow", String(h));
+  if (save) try { localStorage.setItem("sb.dockH", String(h)); } catch {}
+}
+
+function currentDockHeight() {
+  return $("#dock").getBoundingClientRect().height;
+}
+
+(() => {
+  const handle = $("#dock-resize");
+  const saved = Number(loadPref("sb.dockH", 0));
+  if (saved) setDockHeight(saved, false);
+
+  handle.addEventListener("pointerdown", (e) => {
+    if ($("#dock").classList.contains("minimized")) return;
+    e.preventDefault();
+    try { handle.setPointerCapture(e.pointerId); } catch {}
+    const startY = e.clientY;
+    const startH = currentDockHeight();
+    document.body.classList.add("dock-resizing");
+    const move = (ev) => setDockHeight(startH + (startY - ev.clientY), false);
+    const up = () => {
+      handle.removeEventListener("pointermove", move);
+      handle.removeEventListener("pointerup", up);
+      handle.removeEventListener("pointercancel", up);
+      document.body.classList.remove("dock-resizing");
+      setDockHeight(currentDockHeight());
+    };
+    handle.addEventListener("pointermove", move);
+    handle.addEventListener("pointerup", up);
+    handle.addEventListener("pointercancel", up);
+  });
+  handle.addEventListener("dblclick", () => setDockHeight(null));
+  handle.addEventListener("keydown", (e) => {
+    if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+    e.preventDefault();
+    const step = e.shiftKey ? 120 : 40;
+    setDockHeight(currentDockHeight() + (e.key === "ArrowUp" ? step : -step));
+  });
+  window.addEventListener("resize", () => {
+    const h = Number(loadPref("sb.dockH", 0));
+    if (h) setDockHeight(h, false); // re-clamp to the new window size
+  });
+})();
 
 // ---------- helpers ----------
 

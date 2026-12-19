@@ -14,7 +14,7 @@ waiting on you, and which are closed.
 **Work in any session (Phase 2)**
 - **Resume** a closed session, **Fork** one that's open elsewhere (the original stays untouched), or start a
   **new** Claude Code / Codex session in any project, all in a real terminal in the page (xterm.js)
-- Several terminals in tabs; minimize the dock and switch freely
+- Several terminals in tabs; minimize the dock, or drag its top edge to make it taller or shorter (remembered)
 - Closing the browser tab doesn't kill anything: reopen the page and you're reattached, with recent output
 
 **See every session (Phase 1)**

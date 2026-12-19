@@ -25,11 +25,12 @@ the **discoveries**, and the **next steps**.
 - [x] User check of the Briefing in their browser: "working great" (2026-12-14).
 - [ ] On Windows: confirm the Briefing's git calls don't flash console windows, and that 📁 opens Explorer.
 - [ ] Later: optional "✨ Summarize" button (`claude -p`, small model, cached by progress.md mtime), only if the plain briefing isn't enough.
-- [ ] Codex agents read `~/.codex/AGENTS.md`, not `~/.claude/CLAUDE.md`: add the same "Waiting on Shan" rule there if the user wants it.
+- [x] "Waiting on Shan" rule added to `~/.codex/AGENTS.md` too (user asked, 2026-12-16), so Codex agents write it.
+- [x] Resizable terminal dock (Session 11). Uncommitted.
 - [ ] **User check of 1D in their browser:** Notes button → panel, tabs, refresh, Esc; cards reflow beside it.
 - [x] Rest of 1E: git status per project (in the Briefing cards).
 - [ ] Keep `pricing.py` prices current (bump `PRICING_VERSION`). Add Codex model prices if the user wants them (only tokens today).
-- [ ] Phase 2 step 3: dock polish (resizable height, close confirmation built into the page instead of `confirm()`, keyboard shortcuts, tab labels for new sessions).
+- [ ] Phase 2 step 3: dock polish (~~resizable height~~ done, close confirmation built into the page instead of `confirm()`, keyboard shortcuts, tab labels for new sessions).
 - [ ] Find out which values Claude's `sessions/<pid>.json` `status` field takes besides `busy`. The code currently treats anything else as idle;
       a "waiting for approval" value would be useful for Phase 3.
 - [ ] Decide whether a cleaned-up version of the spec (without employer details) should go in the repo as `docs/SPEC.md`, so it's available on the Windows clone.
@@ -38,6 +39,18 @@ the **discoveries**, and the **next steps**.
 - [x] Frontend decided: plain HTML + JS.
 - [x] Push the scaffolding commits to GitHub: pushed over SSH (`03e7628..56aef85`), and `main` tracks `origin/main`.
 - [x] Phase 1: session log paths and formats on macOS (see Session 2). Real Codex session inspected.
+
+---
+
+## Session 11 (2026-12-16): Codex rule, resizable dock
+**Done:** Added the "Waiting on Shan" line to the progress.md format in `~/.codex/AGENTS.md` (same wording as the Claude rule). The
+terminal dock can be resized by dragging its top edge (see changes.md). Checked in headless Chrome with synthetic pointer events: drag
+447→647 px, clamps at 140 px and window−90 px, ↓ key shrinks by 40, double-click resets, the size survives a reload.
+**Decisions**
+- Height saved per browser in localStorage, not on the server. *Why:* it's a view preference, like the sort order.
+- Terminal ignores the pointer while dragging, and refits are debounced. *Why:* xterm would grab the drag, and every frame would resize the PTY.
+**Next:** user tries the drag with a real terminal open; commit when asked.
+**Waiting on Shan:** try dragging the dock edge with a terminal open, and say whether to commit.
 
 ---
 

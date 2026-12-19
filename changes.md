@@ -13,6 +13,16 @@ Entry format:
 
 ---
 
+### 2026-12-16: Resizable terminal dock
+- **Files:** `static/{index.html,app.js,style.css}`, `README.md`.
+- **What:** a drag handle on the dock's top edge (`#dock-resize`, `role="separator"`) sets `--dock-h`; clamped to 140 px … window
+  height − 90 px, saved in `localStorage` (`sb.dockH`), re-clamped on window resize. Double-click resets to the default; ↑/↓ (Shift for
+  bigger steps) resize from the keyboard. While dragging, the terminal ignores the pointer, and the PTY refit is debounced (60 ms).
+- **Why:** user request: sometimes a bigger terminal is wanted, sometimes more of the page.
+- **Commit:** uncommitted
+
+---
+
 ### 2026-12-14: Briefing view (the new start page)
 - **Files:** new `switchboard/briefing.py`, `tests/test_briefing.py`; `platform.py` (`run_git`: no shell, CREATE_NO_WINDOW on Windows),
   `context.py` (`_entries` → `entries`, shared), `api.py` (`GET /api/briefing`), `static/{index.html,app.js,style.css}`,
