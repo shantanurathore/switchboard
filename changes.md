@@ -19,7 +19,7 @@ Entry format:
   height − 90 px, saved in `localStorage` (`sb.dockH`), re-clamped on window resize. Double-click resets to the default; ↑/↓ (Shift for
   bigger steps) resize from the keyboard. While dragging, the terminal ignores the pointer, and the PTY refit is debounced (60 ms).
 - **Why:** user request: sometimes a bigger terminal is wanted, sometimes more of the page.
-- **Commit:** uncommitted
+- **Commit:** e914c59
 
 ---
 

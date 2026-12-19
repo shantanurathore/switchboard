@@ -26,7 +26,7 @@ the **discoveries**, and the **next steps**.
 - [ ] On Windows: confirm the Briefing's git calls don't flash console windows, and that 📁 opens Explorer.
 - [ ] Later: optional "✨ Summarize" button (`claude -p`, small model, cached by progress.md mtime), only if the plain briefing isn't enough.
 - [x] "Waiting on Shan" rule added to `~/.codex/AGENTS.md` too (user asked, 2026-12-16), so Codex agents write it.
-- [x] Resizable terminal dock (Session 11). Uncommitted.
+- [x] Resizable terminal dock (Session 11). Committed e914c59.
 - [ ] **User check of 1D in their browser:** Notes button → panel, tabs, refresh, Esc; cards reflow beside it.
 - [x] Rest of 1E: git status per project (in the Briefing cards).
 - [ ] Keep `pricing.py` prices current (bump `PRICING_VERSION`). Add Codex model prices if the user wants them (only tokens today).
